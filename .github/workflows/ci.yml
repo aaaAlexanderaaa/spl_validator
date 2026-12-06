@@ -6,21 +6,6 @@ on:
   pull_request:
 
 jobs:
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install package (editable + dev extras)
-        run: pip install -e ".[dev]"
-
-      - name: Run tests
-        run: pytest tests/
-
   typescript:
     runs-on: ubuntu-latest
     steps:
@@ -30,18 +15,22 @@ jobs:
         with:
           node-version: "22"
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install dependencies
         working-directory: typescript
         run: npm install
 
-      - name: Build core
+      - name: Verify Splunk 10.0 official reconciliation
         working-directory: typescript
-        run: npm run build -w @spl-validator/core
+        run: npm run audit:official -- --strict
 
-      - name: Test core
+      - name: Build all packages (core, runtime, workbench, extension)
         working-directory: typescript
-        run: npm run test -w @spl-validator/core
+        run: npm run build
 
-      - name: Build runtime + extension
+      - name: Run full test suite (core, runtime + Python stdlib worker, workbench)
         working-directory: typescript
-        run: npm run build -w @spl-validator/runtime && npm run build -w @spl-validator/extension
+        run: npm test

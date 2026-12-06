@@ -1,7 +1,7 @@
 ---
 id: system.root
 name: "SPL Validator"
-one_liner: "Offline static analyzer, macro expander, field-lineage inspector, and rewriter for Splunk Enterprise 10.0 SPL queries."
+one_liner: "Offline TypeScript static analyzer, macro expander, field-lineage inspector, AutoFix rewriter, and embeddable visualization workbench for Splunk Enterprise 10.0 SPL queries."
 stage: usable
 ---
 
@@ -9,97 +9,80 @@ stage: usable
 
 ## 1. Positioning, Core Promises & Out-of-Scope Boundaries
 
-`spl_validator` is an offline static analysis tool for **Splunk Enterprise 10.0** SPL queries. It serves detection engineers maintaining SPL rules in Git repositories, security analysts verifying and refining searches in a browser or terminal, and automated review workflows checking generated SPL.
+`spl_validator` is an offline static analysis and visualization suite for **Splunk Enterprise 10.0** SPL queries. It serves detection engineers maintaining SPL rules in Git repositories, documentation authors embedding interactive SPL pipeline diagrams in websites, security analysts inspecting searches in a browser or extension, and automated CI/hook pipelines checking generated SPL.
 
-The system guarantees fully local, zero-network execution that checks syntax, command and function semantics, Splunk default limits, expanded macro queries, field origins and dependencies, and safe rewrite suggestions.
+The system guarantees fully local, zero-network execution that checks syntax, command and function semantics against official Splunk 10.0 snapshots, default `limits.conf` caps, real nested/parameterized macro expansion, stage-by-stage field origins and drop points, and deterministic AutoFix rewrites.
 
-### Current Baseline vs. Approved Target (`ADR-001`)
+### Current Architecture (`ADR-001` & `ADR-002` Delivered)
 
-| Dimension | Current Baseline (as of 2026-11-24) | Approved Target ([`ADR-001`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md)) |
-|---|---|---|
-| Core engine | Dual codebase: Python core (`spl_validator/`) plus experimental TypeScript port (`typescript/core/`) | **Single pure-TypeScript core** (`@spl-validator/core`) with zero Node/DOM dependencies; Python core stays frozen as a read-only regression reference through Phase 0–2 and is archived/removed after Phase 3 parity acceptance |
-| Registry authority | Python `commands.py` / `functions.py` exported to `typescript/core/src/generated/registryData.ts` | Native TypeScript registry reconciled from obtainable Splunk 10.0 `searchbnf.conf` and `limits.conf` plus `splunk/security_content` |
-| Macros | Treated as opaque backtick tokens (not expanded) | Real expansion of nested and parameterized macros from caller-supplied `macros.conf` with original source-span mapping |
-| Field analysis & rewrites | Basic field tracking and advisory suggestions | Pipeline field-lineage graph (tracing which upstream values feed every output field), missing/dropped field diagnostics, and deterministic AutoFix/optimization rewrites |
-| Delivery surfaces | Python CLI/HTTPD/Web UI/Textual TUI, legacy HTTP extension (`browser_extension/`), TS CLI (`@spl-validator/runtime`), standalone MV3 extension (`@spl-validator/extension`) | Three thin surfaces on `@spl-validator/core`: (1) **Node.js >= 22 LTS** CLI packaged as dual-mode single-file `spl-validator.cjs` (one-shot CLI, save-time & `macros.conf` reverse-impact hooks, `batch` -> JSON/Markdown/SARIF, and lazy stdio NDJSON worker + thin Python stdlib wrapper; standalone native binary e.g. Node SEA in `M-06`); (2) **Single-Query Deep Workbench** static HTML Web UI (diagnostics + AutoFix diff preview, side-by-side macro highlight, interactive field lineage graph, local `macros.conf`/CSV header upload); (3) standalone MV3 Chromium extension directly reusing the same workbench UI (Textual TUI and HTTP-backed legacy extension deprecated) |
-| Reference assets | Split between `spl_validator` and `spl-expert` | Consolidated under `spl_validator` as the sole main repository |
+| Dimension | Implemented Architecture |
+|---|---|
+| Core engine | Single pure-TypeScript core (`@spl-validator/core`) with zero Node/DOM dependencies and immutable per-call `Registry` instances |
+| Registry authority | Native JSON under `data/registry/` (`commands.core.json`, `functions.core.json`, `limits.core.json`, `packs/{mltk,security_addons,dbconnect}.json`), compiled via `typescript/scripts/build-registry.mjs` and audited with zero gaps against `data/official_conf/{searchbnf.conf,limits.conf,help_splunk_10_0_snapshot.json}` (`npm run audit:official -- --strict`) |
+| Macro expansion | Real nested and parameterized backtick macro expansion (`macros.conf` + YAML macro dirs) with cycle (`MAC003`), arity (`MAC002`), undefined (`MAC001`), and `iseval` (`MAC004`) diagnostics plus exact original source-span remapping |
+| Field lineage & AutoFix | Stage-by-stage `FieldLineageGraph` resolving root upstream origins for every output field, dropped-field diagnostics (`LIN001`), and deterministic span-anchored `suggestFixes` / `applyFixes` / unified diff |
+| CLI, hooks & binary | Node.js >= 22 LTS `@spl-validator/runtime` bundled as single-file dual-mode `spl-validator.cjs` (one-shot CLI, save-time & `macros.conf` transitive reverse-impact hooks, `batch` -> JSON/Markdown/SARIF 2.1.0, lazy stdio NDJSON `worker` + zero-dependency Python stdlib `spl_validator_client.py`) plus reproducible standalone Node 22 SEA native binary (`npm run build:sea`) |
+| Embeddable visualization & browser surfaces | Shared zero-framework `@spl-validator/workbench` library with Markmap-style programmatic (`SplWorkbench.create`), declarative (`<div data-spl-workbench>`, `<spl-workbench>`, `spl-workbench.autoloader.js`), and pure SVG (`renderSplDiagramSvg`) APIs powering: (1) third-party/static websites, (2) standalone zero-server static HTML workbench (`dist/app/index.html`), and (3) zero-permission standalone MV3 Chromium extension (`@spl-validator/extension`) |
+| Consolidated reference assets | Official Splunk 10.0.1 `.conf` snapshots, `help.splunk.com` 10.0 reference snapshot, `data/kb/spl/` guides, and thin `skill/SKILL.md` consolidated directly in this repository; legacy Python core (`spl_validator/`) and HTTP extension (`browser_extension/`) archived at Git tag `legacy-python-final` |
 
-**Out of scope**: `spl_validator` operates strictly offline. Connecting to a live Splunk server, executing searches against indexed events, validating runtime index permissions, or querying live lookup tables belongs outside this repository.
+**Out of scope**: `spl_validator` operates strictly offline. Connecting to a live Splunk server, executing searches against indexed events, checking runtime index permissions, or querying live lookup tables belongs outside this repository.
 
-## 2. End-to-End Validation Pipeline & Failure Handling
-
-The target analysis pipeline runs deterministically inside `@spl-validator/core`, with optional filesystem/context loading kept in outer adapters (`@spl-validator/runtime` or browser inputs):
+## 2. End-to-End Validation & Visualization Pipeline
 
 ```mermaid
 flowchart TD
-  InSPL["Input SPL Query"] --> CtxMerge["Combine With ProjectContext (macros.conf, optional lookup headers, custom commands)"]
+  InSPL["Input SPL Query"] --> CtxMerge["Merge Optional ProjectContext (macros.conf, CSV headers, custom packs)"]
   CtxIn["Optional ProjectContext Payload"] --> CtxMerge
-  CtxMerge --> MacroExp["Macro Expander (nested & parameterized expansion + source-span map)"]
-  MacroExp -->|"Undefined macro or cycle"| MacroWarn["Emit Macro Diagnostic & Preserve Safe Fallback Span"]
-  MacroWarn --> LexParse["Lexer & Parser (AST + original/expanded spans)"]
+  CtxMerge --> MacroExp["Macro Expander (nested & parameterized expansion + span map)"]
+  MacroExp -->|"Undefined / arity / cycle / iseval"| MacroDiag["Emit MAC001-MAC004 & Preserve Safe Call Site"]
+  MacroDiag --> LexParse["Lexer & Split Pipeline/Expression Parser"]
   MacroExp -->|"Expanded SPL + SpanMap"| LexParse
-  LexParse -->|"Syntax error (unclosed quote, malformed pipe)"| SyntaxDiag["Emit Syntax Diagnostic & Recover Where Safe"]
-  SyntaxDiag --> OutAdapt["Output Adapters (JSON Contract 1.0 / CLI Hook & Batch JSON·Markdown·SARIF / Single-Query Deep Workbench HTML UI & MV3 Extension)"]
-  LexParse -->|"Valid AST"| SemReg["Semantic & Registry Validator (Splunk 10.0 searchbnf.conf / limits.conf + security_content)"]
-  SemReg --> Lineage["Field Lineage Analyzer (origin graph, rename/eval/stats/lookup tracking, missing/dropped field checks)"]
-  Lineage --> AutoFix["AutoFix & Optimization Rewriter (deterministic span-anchored edits)"]
-  AutoFix --> OutAdapt
+  LexParse -->|"Syntax error"| AutoFix["AutoFix & Optimization Rewriter (span-anchored edits + diff)"]
+  LexParse -->|"Valid AST"| SemReg["Command, Function, Limit, Semantic & Lookup-Schema Validators"]
+  SemReg --> Lineage["Field Lineage Analyzer (stage graph, LIN001 dropped-field checks, root origins)"]
+  Lineage --> Remap["Remap Diagnostics to Original SPL Line/Column"]
+  Remap --> AutoFix
+  AutoFix --> Surfaces["Delivery Surfaces (CLI/Hooks/Batch SARIF/NDJSON Worker/Node SEA · Embeddable @spl-validator/workbench · Static HTML App · MV3 Extension)"]
 ```
-
-### Runtime Control & Failure Paths
-
-- **Missing optional context**: When no `ProjectContext` is provided (for example, quick paste in the browser UI), the pipeline skips external lookup/custom-command checks and reports unexpanded macros explicitly instead of failing fatally.
-- **Macro expansion failures**: Undefined macros, argument-count mismatches, or recursive expansion cycles produce explicit diagnostics anchored to the call site and stop expansion of that macro safely without infinite loops.
-- **Source-span remapping**: Diagnostics and AutoFix edits produced on expanded SPL remap positions back to the user's original query line/column while retaining expanded context for inspection.
-- **Dual-mode hook, `macros.conf` reverse-impact & CI exit behavior**: `@spl-validator/runtime` targets **Node.js >= 22 LTS** and ships during development as a single-file dual-mode `spl-validator.cjs` bundle—**one-shot CLI mode** for Git pre-commit/CI, low-frequency saves, `macros.conf` reverse-impact revalidation of dependent rules, and `batch` repository scans (`JSON` / `Markdown` / `SARIF`), plus **lazy stdio NDJSON worker mode** paired with a thin Python standard-library wrapper for long-lived Python services. Deterministic exit codes (`0` valid, `1` validation errors, `2` usage/context-load error) gate saves and commits cleanly without parsing unstructured text; standalone native binary packaging (e.g., Node SEA) is scheduled as a later distribution milestone (`M-06`).
 
 ## 3. Bounded Subsystems, Narrow Interfaces & Forbidden Couplings
 
-| Subsystem | Location | Maturity Stage | Public Interface & Responsibility |
+| Subsystem | Location | Spec | Public Interface & Responsibility |
 |---|---|---|---|
-| Pure Core Engine (`@spl-validator/core`) | `typescript/core/` | `usable` | Pure functions `validate(spl, options, context?)`, planned `expandMacros`, `analyzeLineage`, `suggestFixes`, and `buildValidationJsonDict`. Zero Node or DOM imports. |
-| Project Context Adapter | Planned in `typescript/runtime/` (and browser file loader) | `prototype` | Reads `macros.conf`, optional lookup CSV headers, schema JSON, and custom command packs into a plain serializable `ProjectContext` object passed to core. |
-| CLI & Hook Runner (`@spl-validator/runtime`) | `typescript/runtime/` | `usable` | **Node.js >= 22 LTS** CLI (`spl-validator-ts` / planned single-file dual-mode `spl-validator.cjs`) supporting one-shot CLI, save-time hooks, `macros.conf` change reverse-impact checks, `batch` repo inspection (`JSON`/`Markdown`/`SARIF`), and lazy stdio NDJSON worker + thin Python stdlib wrapper (standalone native binary e.g. Node SEA in `M-06`). |
-| Standalone Browser Surfaces | `typescript/extension/` and planned static HTML UI | `usable` (extension) / `prototype` (static HTML UI) | Zero-server **Single-Query Deep Workbench** (diagnostics + AutoFix diff preview, side-by-side macro expansion highlight, interactive field lineage graph, local `macros.conf`/CSV header upload) shared directly between the static HTML Web UI and standalone MV3 Chromium extension on `@spl-validator/core`; batch repo inspection stays on the CLI. |
-| Frozen Python Baseline & Legacy Extension | `spl_validator/`, `browser_extension/` | `stable` (frozen) | Read-only regression reference (307 tests, JSON schema contract `1.0`, `security_content` scanner) kept across Phase 0–2 and archived/removed from the main tree only after Phase 3 parity acceptance passes. |
+| Pure Core Engine (`@spl-validator/core`) | `typescript/core/` | [`docs/specs/core.md`](docs/specs/core.md) | `validate`, `expandMacros`, `analyzeLineage`, `suggestFixes`, `applyFixes`, `createRegistry`, `parseMacrosConf`, `parseCsvHeader`, `buildValidationJsonDict`. Zero Node or DOM imports. |
+| Dual-Mode CLI & Worker (`@spl-validator/runtime`) | `typescript/runtime/` | [`docs/specs/runtime.md`](docs/specs/runtime.md) | Single-file `spl-validator.cjs`, standalone Node SEA binary, filesystem `ProjectContext` loaders, `hook` reverse-impact runner, `batch` (JSON/Markdown/SARIF), stdio NDJSON `worker`, and Python stdlib `spl_validator_client.py`. |
+| Embeddable Workbench (`@spl-validator/workbench`) | `typescript/workbench/` | [`docs/specs/workbench.md`](docs/specs/workbench.md) | Markmap-style `SplWorkbench.create`, `<spl-workbench>`, `autoMountSplWorkbenches`, `renderSplDiagramSvg`, Shadow DOM isolation, Focus+Context pan/zoom SVG lineage graph, macro highlight, AutoFix diff, local context upload, and standalone HTML app. |
+| Standalone MV3 Extension (`@spl-validator/extension`) | `typescript/extension/` | [`docs/specs/workbench.md`](docs/specs/workbench.md) | Thin zero-permission MV3 popup mounting `@spl-validator/workbench` directly with zero local HTTP server. |
 
 ### Forbidden Couplings
 
-| Forbidden Coupling | Why Banned | Enforced By |
-|---|---|---|
-| `@spl-validator/core` importing Node built-ins (`node:fs`, `node:path`, `process`) or DOM/browser APIs (`window`, `document`, `chrome`) | Keeps one core bundle runnable identically in Node CLI, MV3 extension, and static HTML Web UI | TypeScript build config, code review, and future `docs/specs/` boundary checks |
-| CLI, extension, or Web UI implementing custom SPL parsing, regex macro expansion, or command allowlists outside `@spl-validator/core` | Prevents validation drift between hook CLI and browser surfaces | Single analysis entrypoint in `@spl-validator/core` |
-| Expanding Python (`spl_validator/`) as the canonical registry for new features after `ADR-001` | Prevents permanent dual-maintenance drift during TypeScript consolidation | [`ADR-001`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md) & [`AGENTS.md`](AGENTS.md) |
-| Hardcoding external rule-repository schemas (such as proprietary YAML or Python managers) inside `@spl-validator/core` | Keeps core generic and reusable; external repos connect through thin CLI hooks and `ProjectContext` | Narrow `ProjectContext` boundary |
+| Forbidden Coupling | Why Banned |
+|---|---|
+| `@spl-validator/core` importing Node built-ins or browser DOM APIs | Keeps one identical engine running across Node CLI/SEA, website embeds, static HTML, and MV3 extensions |
+| Outer surfaces implementing custom SPL parsing, regex macro expansion, or command allowlists outside `@spl-validator/core` | Prevents validation drift between CI hooks and browser UIs |
+| Module-global mutable registry state inside `@spl-validator/core` | Prevents pack leakage across concurrent worker requests or multiple embedded widgets on one webpage |
 
-## 4. Single Source of State & Migration Invariants
+## 4. Single Source of State & Hard Invariants
 
-### Authoritative Owners
+| Fact or Artifact | Authoritative Owner |
+|---|---|
+| Verbatim owner quotes | [`docs/sources.toml`](docs/sources.toml) (`SRC-001`–`SRC-003`) |
+| Architecture decisions | [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md), [`docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md`](docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md) |
+| Roadmap & task states | [`docs/work.toml`](docs/work.toml) |
+| Discipline policy & budgets | [`docs-policy.toml`](docs-policy.toml) (`stage = "adopted"`, `max_source_lines = 500`) |
+| Canonical SPL registry | `data/registry/{commands.core.json,functions.core.json,limits.core.json,packs/*.json}` (compiled via `npm run registry:build`) |
+| Official Splunk 10.0 snapshots | `data/official_conf/{searchbnf.conf,limits.conf,help_splunk_10_0_snapshot.json}` |
+| Machine-readable JSON contract | [`docs/contract/cli-json-output.schema.json`](docs/contract/cli-json-output.schema.json) (`1.0`) |
+| Golden parity fixtures | `tests/golden/*.json` |
 
-| Fact or Artifact | Single Authoritative Owner | Guard / Synchronization Rule |
-|---|---|---|
-| Verbatim owner direction quotes | [`docs/sources.toml`](docs/sources.toml) (`SRC-*`) | Append-only chronological ledger in original language; linked by ADRs and tasks |
-| Cross-module architecture decisions | [`docs/decisions/ADR-*.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md) | Supersede explicitly rather than silently rewriting prior rationale |
-| Roadmap milestones & task states | [`docs/work.toml`](docs/work.toml) | Only file tracking task status and `human_check` confirmation |
-| Discipline policy, adoption stage & budgets | [`docs-policy.toml`](docs-policy.toml) | Single owner of `discipline_version`, `[adoption].stage`, and line budgets |
-| Machine-readable output contract | [`docs/contract/cli-json-output.schema.json`](docs/contract/cli-json-output.schema.json) | `output_schema_version = "1.0"`; additive fields must stay backward compatible |
-| Cross-language parity fixtures | `tests/golden/*.json` | Executed by both Python and TypeScript test suites during transition |
-| Built-in SPL command/function/limit registry | Transitional: exported from `spl_validator/src/registry/` into `typescript/core/src/generated/registryData.{json,ts}`; Target (`M-02`): native TypeScript data reconciled from obtainable Splunk 10.0 `searchbnf.conf` & `limits.conf` | Never hand-edit generated files; switch canonical ownership cleanly in `M-02` once parity passes |
+## 5. Entrypoints & Verification Checks
 
-### Hard Migration & Runtime Invariants
-
-1. **`security_content` strict-mode floor**: Maintain at least the **98.85%** strict-mode valid rate (1,983 / 2,006 detections from the 2026-03-20 snapshot in [`docs/security_content_validation.md`](docs/security_content_validation.md)) unless any newly flagged detection is confirmed to be an actual SPL defect.
-2. **307-test & Phase 3 parity acceptance floor**: Keep `spl_validator/` frozen as a read-only regression reference across Phase 0–2, and archive/remove it from the main tree only after Phase 3 parity acceptance passes across the 307-test Python suite (`tests/`), shared golden fixtures, the >= 98.85% `security_content` strict corpus, and the new macro-expansion and field-lineage test suites.
-3. **Offline & zero-telemetry guarantee**: No outbound network requests, analytics, or elevated browser permissions (`typescript/extension/src/manifest.json` requests zero browser permissions).
-4. **Contract stability**: Required top-level and issue fields in [`docs/contract/cli-json-output.schema.json`](docs/contract/cli-json-output.schema.json) (`valid`, `errors`, `warnings`, and issue `code`, `message`, `line`, `column`, `suggestion`) remain stable when adding macro-expansion, field-lineage, or AutoFix output sections.
-
-## 5. Entrypoints & Fitness Checks
-
-- **Working agreement & build commands**: [`AGENTS.md`](AGENTS.md)
-- **Strategic decisions & rationale**: [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md)
-- **Active milestones & tasks**: [`docs/work.toml`](docs/work.toml)
-- **Discipline adoption inventory**: [`docs/discipline-adoption.md`](docs/discipline-adoption.md)
-- **Primary verification**:
-  - TypeScript build and tests (requires **Node.js >= 22 LTS**): `cd typescript && npm run build && npm test`
-  - Python regression baseline (read-only reference through Phase 0–2): `pytest tests/`
-  - External corpus benchmark: `python3 tools/scan_external_detections.py --root /path/to/security_content/detections`
+```bash
+cd typescript
+npm run registry:build               # compile data/registry/*.json -> core/src/generated/registryData.ts
+npm run audit:official -- --strict   # verify 0 gaps against Splunk 10.0.1 BNF, limits.conf & help.splunk.com 10.0
+npm run build                        # build core, runtime (spl-validator.cjs), workbench (ESM/IIFE/autoloader/app), extension (MV3)
+npm test                             # run core, runtime (+ Python stdlib worker), and workbench tests
+npm run build:sea                    # package standalone Node 22 SEA native binary
+npm run scan:detections -- --root /path/to/security_content/detections
+```

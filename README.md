@@ -1,182 +1,121 @@
 # SPL Validator
 
-A lightweight, **offline** static analysis tool for **Splunk Enterprise 10.0** SPL queries. It parses a query and reports:
-1. **Validity** — syntax and supported semantics
-2. **Warnings** — best practices, limits, optimization opportunities
-3. **Suggestions** — quick-fix hints attached to each finding
+Offline static analyzer, real macro expander, field-lineage inspector, deterministic AutoFix rewriter, and embeddable visualization workbench for **Splunk Enterprise 10.0** SPL queries.
 
-**Privacy:** Fully local. No telemetry, no network calls, no data collection. See [`docs/security_audit.md`](docs/security_audit.md).
+Zero network calls. Zero live Splunk connection required. One pure-TypeScript engine (`@spl-validator/core`) running identically across Node.js CLI/hooks, standalone native binaries, embedded websites, static HTML, and MV3 browser extensions.
 
-## Architecture & Active Direction
+## Key Capabilities
 
-Under [`ADR-001`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md), `spl_validator` is consolidating onto a **single pure-TypeScript core** (`typescript/`, zero Node/DOM dependencies) that powers:
-- A **Node.js >= 22 LTS** CLI (`@spl-validator/runtime`) packaged during development as a single-file dual-mode `spl-validator.cjs` bundle (one-shot CLI for Git pre-commit/CI, save hooks, `macros.conf` reverse-impact revalidation, and `batch` repo scans outputting JSON/Markdown/SARIF; lazy stdio NDJSON worker + thin Python stdlib wrapper for long-lived Python services), with standalone native binary packaging (e.g., Node SEA) planned as a later distribution milestone (`M-06`);
-- A zero-server **Single-Query Deep Workbench** static HTML Web UI (diagnostics + AutoFix diff preview, side-by-side macro expansion highlight, interactive field lineage graph, local `macros.conf`/CSV header upload);
-- A standalone MV3 Chromium extension (`typescript/extension/`) requiring no local server and reusing the same workbench UI directly.
+- **Official Splunk 10.0 Registry**: 161 core commands, 20 official `searchbnf.conf` aliases, 3 built-in app packs (`mltk`, `security_addons`, `dbconnect`), 155 eval/stats functions, and reconciled `limits.conf` defaults (`npm run audit:official -- --strict` verifies zero gaps).
+- **Real Macro Expansion (`ProjectContext`)**: Expands nested and parameterized backtick macros from `macros.conf` or YAML macro directories, detects recursion cycles (`MAC003`), argument count mismatches (`MAC002`), undefined macros (`MAC001`), and `iseval` macros (`MAC004`), and remaps every diagnostic back to the original `line:column`.
+- **Pipeline Field Lineage (`LIN001`)**: Traces stage-by-stage field creation, `eval`, `rex`, `spath`, `lookup`, `rename`, `stats`/`timechart`/`eventstats`, and projection drops—resolving the exact upstream root fields and external lookup columns behind every output field.
+- **Deterministic AutoFix & Diff**: Generates span-anchored safe and advisory rewrites (`SPL012` missing pipe, `SPL004` unclosed quotes, `SPL052` markdown fences, `BEST008` consecutive eval merge, `BEST002` explicit join type, `BEST007` `table *` expansion, lowercase base-search booleans) with unified diff preview.
+- **Dual-Mode Hook CLI, Batch Scanner & Native Binary**: Single-file `spl-validator.cjs` (plus optional Node 22 SEA native executable) with one-shot CLI, save-time + `macros.conf` transitive reverse-impact hooks, batch repository scans (`JSON`, `Markdown`, `SARIF 2.1.0`), and lazy stdio NDJSON worker paired with a zero-dependency Python stdlib client.
+- **Markmap-Style Embeddable Website Widget & Shared Workbench**: Drop `@spl-validator/workbench` into any website via ESM, `<spl-workbench>` custom element, `<div data-spl-workbench>` autoloader, or deterministic SSR SVG (`renderSplDiagramSvg`)—reused directly by the zero-server HTML workbench and zero-permission MV3 Chromium extension.
 
-Core upgrades underway add real `macros.conf` expansion (replacing opaque macro skipping), Splunk 10.0 `searchbnf.conf` / `limits.conf` registry reconciliation, pipeline field-lineage tracking, and AutoFix/optimization rewrites. Through Phase 0–2, the Python package (`spl_validator/`) remains in-repo as the **frozen, read-only regression reference** (307 tests; 98.85% strict-mode pass rate on `splunk/security_content`) and will be archived/removed after Phase 3 parity acceptance passes.
+## Quick Start
 
-- System architecture & pipeline: [`ARCHITECTURE.md`](ARCHITECTURE.md)
-- Settled strategic decisions: [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md)
-- Active roadmap & tasks: [`docs/work.toml`](docs/work.toml) and [`PLAN.md`](PLAN.md)
-- TypeScript workspace guide: [`docs/typescript_development.md`](docs/typescript_development.md)
-
-## Installation (Current Python Baseline)
+Requires **Node.js >= 22 LTS**.
 
 ```bash
-pip install -e .          # core (CLI + HTTP API)
-pip install -e ".[tui]"   # optional: Textual TUI
-pip install -e ".[dev]"   # optional: pytest + jsonschema for development
+cd typescript
+npm install
+npm run build
+npm test
 ```
 
-Requires **Python ≥ 3.10**.
-
-## Quickstart
+### 1. CLI, Hooks, Batch SARIF & AutoFix
 
 ```bash
-# Simple queries
-python3 -m spl_validator --spl="index=web | stats count BY host | sort -count"
-python3 -m spl_validator 'index=web | stats count BY host'
+# Validate a single query (exit 0 valid, 1 invalid, 2 usage/context error)
+node typescript/runtime/dist/spl-validator.cjs --strict --format=json \
+  --macros path/to/macros.conf \
+  --lookup-csv path/to/users.csv \
+  --spl '`sysmon` EventCode=1 | stats count BY host'
 
-# Complex multiline queries — no shell quoting needed
-python3 -m spl_validator --clipboard               # validate from system clipboard
-python3 -m spl_validator --file=query.spl           # read from file
-python3 -m spl_validator --edit                     # open $EDITOR, validate on save
-python3 -m spl_validator < query.spl                # pipe/redirect
+# Preview unified AutoFix diff or print fixed SPL
+node typescript/runtime/dist/spl-validator.cjs --diff --spl 'index=web status=500 or status=502 | eval a=1 | eval b=a+2'
+node typescript/runtime/dist/spl-validator.cjs --fix  --spl 'index=web status=500 or status=502 | eval a=1 | eval b=a+2'
 
-# Web UI — paste and validate in the browser (recommended for complex queries)
-spl-validator-httpd --open                          # opens http://localhost:8765
+# Save-time hook (if macros.conf changes, automatically re-validates all transitively dependent rules)
+node typescript/runtime/dist/spl-validator.cjs hook --file default/macros.conf --repo /path/to/rules-repo
+
+# Batch repository scan (JSON, Markdown, or SARIF 2.1.0 for GitHub Code Scanning)
+node typescript/runtime/dist/spl-validator.cjs batch /path/to/rules-repo --strict --format=sarif
 ```
 
-Optional defaults file: `.spl-validator.yaml` or `SPL_VALIDATOR_CONFIG` (see `spl_validator/examples/defaults.example.yaml`). Optional **registry packs** (YAML) extend commands: `--registry-pack PATH` (repeatable).
+### 2. Zero-Dependency Python Stdlib Worker Client
 
-## Features
+```python
+from pathlib import Path
+import sys
+sys.path.insert(0, "typescript/runtime/python")
+from spl_validator_client import SplValidatorClient
 
-- Grammar validation: pipeline structure, balanced parentheses/quotes
-- Semantic checks: command ordering, expression/function usage
-- Limit warnings: common SPL defaults (modeled after `limits.conf`)
-- Best-practice suggestions: consecutive evals, wildcard usage, join alternatives
-- Warning consolidation: repeated findings are grouped into actionable summaries
-- Macros: currently treated as opaque backtick tokens in the baseline; real expansion via `macros.conf` with source-span mapping is tracked under [`ADR-001`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md)
-- `map`: inner `search="..."` strings blanked before lexing (SPL054)
-- Debugging: AST dump + data-flow field tracking
-
-## Interfaces
-
-### Web UI (recommended for complex queries)
-
-```bash
-spl-validator-httpd --open
+with SplValidatorClient() as client:
+    res = client.validate("index=web | eval s=bytes/1000 | stats avg(s) AS avg_s BY host", strict=True)
+    print(res["valid"], res["lineage"]["output_origins"]["avg_s"]["rootFields"])
 ```
 
-Opens `http://localhost:8765` in the browser. Paste SPL directly, press **Ctrl+Enter** to validate. Toggle **Strict** / **Advice** settings live. Features auto-validate on paste, collapsible JSON output, and a Copy button. No external dependencies loaded.
+### 3. Embed in Any Website (Markmap-Style)
 
-### CLI
+**Declarative zero-config autoloader (static sites, docs, blogs):**
 
-```bash
-python3 -m spl_validator --help
-
-# Input methods (use exactly one):
-python3 -m spl_validator --spl="index=web | stats count BY host"    # inline
-python3 -m spl_validator --clipboard                                 # system clipboard
-python3 -m spl_validator --file=query.spl                           # file
-python3 -m spl_validator --edit                                     # open $EDITOR
-python3 -m spl_validator < query.spl                                # stdin/pipe
-echo '...' | python3 -m spl_validator --stdin --format=json         # explicit stdin
-
-# Options:
---format=json          # machine-readable JSON output
---strict               # unknown commands become errors
---advice=all           # show all warning groups (default: optimization)
---preset=security_content   # strict + all advice
---schema=schema.json   # field availability checking
+```html
+<div data-spl-workbench data-mode="visualizer" data-height="320" data-title="Latency Pipeline">
+index=web sourcetype=access_combined
+| rex field=_raw "ms=(?<raw_ms>\d+)"
+| eval duration_s = round(raw_ms / 1000, 2)
+| stats avg(duration_s) AS avg_s perc95(duration_s) AS p95_s BY service
+</div>
+<script src="./spl-workbench.autoloader.js"></script>
 ```
 
-### TUI (interactive terminal)
+**Or native Custom Element:**
 
-```bash
-pip install -e ".[tui]"
-spl-validator-tui                     # interactive editor
-spl-validator-tui --file=query.spl    # pre-load from file
+```html
+<spl-workbench mode="visualizer" height="280">
+index=auth action=failure | eval score=count*2 | stats count BY user | where score > 10
+</spl-workbench>
 ```
 
-Keyboard shortcuts: **F5** validate, **Ctrl+L** clear, **Ctrl+O** open file, **Ctrl+S** save JSON results. Tabbed output (Summary + JSON), interactive Strict / Advice controls.
+**Or programmatic ESM API (React, Vue, Astro, Vite, vanilla JS):**
 
-### HTTP API
+```ts
+import { SplWorkbench, renderSplDiagramSvg } from "@spl-validator/workbench";
 
-```bash
-spl-validator-httpd --host 127.0.0.1 --port 8765
+const wb = SplWorkbench.create("#spl-host", {
+  spl: "index=web | eval ms=duration*1000 | stats avg(ms) AS avg_ms BY host",
+  mode: "workbench", // "workbench" | "visualizer" | "compact"
+  strict: true,
+});
+wb.focusField("avg_ms");
+
+// Pure zero-DOM SVG string for build-time / SSR static rendering:
+const { svg } = renderSplDiagramSvg("index=web | stats count BY host");
 ```
 
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/` | GET | Web UI (HTML) |
-| `/validate` | POST | Validate SPL — body: `{"spl":"...","strict":false,"advice":"optimization"}` |
-| `/health` | GET | Health check — `{"ok":true,"service":"spl-validator"}` |
+### 4. Standalone HTML Workbench, MV3 Extension & Native Binary
 
-CORS is enabled for local tooling. See [`docs/security_audit.md`](docs/security_audit.md) for hardening guidance.
+- **Static HTML Workbench**: Open `typescript/workbench/dist/app/index.html` directly in any browser (plus `embed-demo.html`).
+- **MV3 Chromium Extension**: Load `typescript/extension/dist/` as an unpacked extension in `chrome://extensions` (zero permissions, zero local server).
+- **Standalone Native Binary (Node 22 SEA)**:
+  ```bash
+  cd typescript && npm run build:sea
+  ./runtime/dist/sea/spl-validator --format=json --spl 'index=web | stats count BY host'
+  ```
 
-### Browser extension (Chromium)
+## Repository Layout
 
-The legacy extension (`browser_extension/`) calls the local HTTP API. Build and load:
+- `data/official_conf/` — Splunk Enterprise 10.0.1 `searchbnf.conf`, `limits.conf`, and `help.splunk.com` 10.0 reference snapshot
+- `data/registry/` — Canonical JSON command, alias, function, limit, and app-pack definitions
+- `data/kb/spl/` — Consolidated SPL reference guides
+- `skill/` — Thin `SKILL.md` and `extract-stanza.mjs` consuming the single CLI
+- `typescript/core/` — Pure `@spl-validator/core` engine
+- `typescript/runtime/` — `@spl-validator/runtime` dual-mode CLI, hooks, batch scanner, NDJSON worker, Python stdlib client, and Node SEA packager
+- `typescript/workbench/` — `@spl-validator/workbench` embeddable Markmap-style library and static HTML app
+- `typescript/extension/` — Zero-permission standalone MV3 Chromium extension
+- `docs/` — Architecture specs (`docs/specs/`), ADRs (`docs/decisions/`), owner quotes (`docs/sources.toml`), roadmap (`docs/work.toml`), JSON contract (`docs/contract/`)
+- `tests/golden/` — Shared cross-version golden regression fixtures
 
-```bash
-cd browser_extension && npm install && npm run build
-# Load unpacked → browser_extension/dist in chrome://extensions
-```
-
-A standalone TypeScript extension that validates entirely in-browser (no server needed) is available under `typescript/extension/`. See [`docs/typescript_development.md`](docs/typescript_development.md).
-
-## CLI Notes
-
-- Warning filtering: `--advice=optimization` (default), `--advice=all`, `--advice=none`, or comma-separated groups
-- Schema-aware: `--schema schema.json` + `--schema-missing error|warning`
-- Presets: `--preset=strict`, `--preset=security_content` (strict + all advice)
-- JSON contract: output includes `output_schema_version` and `package_version` (see `spl_validator/contract.py`)
-- Config file: `.spl-validator.yaml` or `$SPL_VALIDATOR_CONFIG`
-- Registry packs: `--registry-pack PATH` (YAML, repeatable)
-
-## Development
-
-```bash
-pip install -e ".[dev,tui]"
-pytest tests/                          # 307 tests (2 skipped by design)
-```
-
-Individual test modules:
-```bash
-pytest tests/test_edge_cases.py        # parser edge cases
-pytest tests/test_functions_registry.py # every SPL function
-pytest tests/test_interfaces.py        # CLI I/O + HTTP API + web UI
-pytest tests/test_contract.py          # JSON output schema
-```
-
-### Full-stack setup (Python + browser extension E2E)
-
-```bash
-./tools/setup_environment.sh
-source .venv/bin/activate
-pytest tests/
-cd browser_extension && npm test && xvfb-run -a npm run test:e2e
-```
-
-### TypeScript workspace (target single core)
-
-The TypeScript workspace under `typescript/` (`@spl-validator/core`, `@spl-validator/runtime`, and standalone `@spl-validator/extension`) is the active target core under [`ADR-001`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md). See [`ARCHITECTURE.md`](ARCHITECTURE.md) and [`docs/typescript_development.md`](docs/typescript_development.md) for setup and usage.
-
-## Reference
-
-- Architecture & target pipeline: [`ARCHITECTURE.md`](ARCHITECTURE.md)
-- Strategic decisions: [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md)
-- Legacy Python command registry (frozen reference): `spl_validator/src/registry/commands.py`
-- Legacy Python function registry (frozen reference): `spl_validator/src/registry/functions.py`
-- Security audit: [`docs/security_audit.md`](docs/security_audit.md)
-- Scalability: [`docs/scalability.md`](docs/scalability.md)
-
-## External corpus (splunk/security_content)
-
-```bash
-python3 tools/scan_external_detections.py --root /path/to/security_content/detections
-```
-
-By default the scanner uses `strict=True`. Use `--loose` for syntax errors only. See [`docs/security_content_validation.md`](docs/security_content_validation.md) for findings from a sample scan.
+*Note: The archived legacy Python implementation (`spl_validator/`) and HTTP-backed extension (`browser_extension/`) remain preserved in Git history at tag `legacy-python-final`.*

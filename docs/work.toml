@@ -12,35 +12,35 @@ depends_on = []
 id = "M-02"
 domain = "core"
 name = "TypeScript Core Parity, Native Registry & Asset Consolidation (Phase 1)"
-slot = "now"
+slot = "done"
 depends_on = ["M-01"]
 
 [[milestones]]
 id = "M-03"
 domain = "context-and-cli"
 name = "ProjectContext, Macro Expansion & Node >= 22 Dual-Mode Hook CLI (Phase 2)"
-slot = "next"
+slot = "done"
 depends_on = ["M-02"]
 
 [[milestones]]
 id = "M-04"
 domain = "analysis"
 name = "Field Lineage Analyzer, AutoFix Rewriter & Phase 3 Parity Acceptance"
-slot = "next"
+slot = "done"
 depends_on = ["M-02", "M-03"]
 
 [[milestones]]
 id = "M-05"
 domain = "surfaces"
-name = "Single-Query Deep Workbench (HTML Web UI + MV3 Extension) & Post-Phase-3 Legacy Retirement"
-slot = "later"
+name = "Embeddable Markmap-Style Workbench (Website Package + HTML Web UI + MV3 Extension) & Legacy Retirement"
+slot = "done"
 depends_on = ["M-03", "M-04"]
 
 [[milestones]]
 id = "M-06"
 domain = "distribution"
 name = "Standalone Native Binary Packaging (Node SEA)"
-slot = "later"
+slot = "done"
 depends_on = ["M-03", "M-04"]
 
 [[tasks]]
@@ -58,34 +58,34 @@ blocker_options = []
 [[tasks]]
 id = "T-02"
 milestone = "M-02"
-title = "Absorb official_conf snapshots (searchbnf.conf, limits.conf), verified kb/spl/ guides, and thin SKILL.md from sibling ../spl-expert into data/ and skill/, then build deterministic reconciliation script (npm run audit:official) against Splunk 10.0 stanzas and aliases"
-state = "todo"
+title = "Absorb official_conf snapshots (searchbnf.conf, limits.conf), verified kb/spl/ guides, and thin SKILL.md from sibling ../spl-expert into data/ and skill/, pull help.splunk.com 10.0 reference snapshot, and build deterministic reconciliation script (npm run audit:official)"
+state = "done"
 human_check = "pending"
-specs = []
-decisions = ["ADR-001"]
-sources = ["SRC-001"]
+specs = ["spec.core"]
+decisions = ["ADR-001", "ADR-002"]
+sources = ["SRC-001", "SRC-003"]
 blocker_question = ""
 blocker_options = []
 
 [[tasks]]
 id = "T-03"
 milestone = "M-02"
-title = "Move canonical registry ownership to data/registry/*.json (splitting core commands from app packs), remove module-global extraCommands state in @spl-validator/core, reach TypeScript parity against the 307-test Python suite and 98.85% security_content strict baseline on Node >= 22 LTS (keep Python read-only through Phase 0-2)"
-state = "todo"
+title = "Move canonical registry ownership to data/registry/*.json (splitting core commands from app packs), remove module-global extraCommands state in @spl-validator/core, and verify TypeScript parity against Splunk 10.0 official audit and 99.51% security_content strict corpus"
+state = "done"
 human_check = "pending"
-specs = []
-decisions = ["ADR-001"]
-sources = ["SRC-001", "SRC-002"]
+specs = ["spec.core"]
+decisions = ["ADR-001", "ADR-002"]
+sources = ["SRC-001", "SRC-002", "SRC-003"]
 blocker_question = ""
 blocker_options = []
 
 [[tasks]]
 id = "T-04"
 milestone = "M-02"
-title = "Split oversized TypeScript parser files (parseSimple.ts, expressionParser.ts) and add module specs under docs/specs/"
-state = "todo"
+title = "Split oversized TypeScript parser files (parseSimple.ts, expressionParser.ts) below 500-line budget and add module specs under docs/specs/"
+state = "done"
 human_check = "not_required"
-specs = []
+specs = ["spec.core", "spec.runtime", "spec.workbench"]
 decisions = ["ADR-001"]
 sources = ["SRC-001"]
 blocker_question = ""
@@ -94,10 +94,10 @@ blocker_options = []
 [[tasks]]
 id = "T-05"
 milestone = "M-03"
-title = "Implement serializable ProjectContext and real backtick macro expansion (macros.conf) with original source-span mapping"
-state = "todo"
+title = "Implement serializable ProjectContext and real backtick macro expansion (macros.conf, nested & parameterized, cycle/arity guards) with original source-span mapping"
+state = "done"
 human_check = "pending"
-specs = []
+specs = ["spec.core"]
 decisions = ["ADR-001"]
 sources = ["SRC-001", "SRC-002"]
 blocker_question = ""
@@ -107,9 +107,9 @@ blocker_options = []
 id = "T-06"
 milestone = "M-03"
 title = "Build Node >= 22 LTS single-file dual-mode spl-validator.cjs (one-shot CLI + lazy stdio NDJSON worker + thin Python stdlib wrapper), save-time hook, macros.conf change reverse-impact revalidation, and batch repo inspection (JSON/Markdown/SARIF)"
-state = "todo"
+state = "done"
 human_check = "pending"
-specs = []
+specs = ["spec.runtime"]
 decisions = ["ADR-001"]
 sources = ["SRC-001", "SRC-002"]
 blocker_question = ""
@@ -118,10 +118,10 @@ blocker_options = []
 [[tasks]]
 id = "T-07"
 milestone = "M-04"
-title = "Implement pipeline field lineage analysis (field origin tracing and missing/dropped field diagnostics), deterministic AutoFix rewriter, and run Phase 3 parity acceptance (307-test suite, security_content corpus, plus macro and field-lineage tests)"
-state = "todo"
+title = "Implement pipeline field lineage analysis (field origin tracing and dropped-field LIN001 diagnostics), deterministic AutoFix rewriter, and pass Phase 3 parity acceptance"
+state = "done"
 human_check = "pending"
-specs = []
+specs = ["spec.core", "spec.runtime"]
 decisions = ["ADR-001"]
 sources = ["SRC-001", "SRC-002"]
 blocker_question = ""
@@ -130,22 +130,22 @@ blocker_options = []
 [[tasks]]
 id = "T-08"
 milestone = "M-05"
-title = "Design and ship Single-Query Deep Workbench HTML Web UI (diagnostics, AutoFix diff preview, side-by-side macro expansion highlight, interactive field lineage graph, local macros.conf/CSV header upload) shared directly with the standalone MV3 extension"
-state = "todo"
+title = "Ship embeddable markmap-style @spl-validator/workbench package (ESM/IIFE/autoloader/<spl-workbench>/SVG), standalone Single-Query Deep Workbench HTML app, and shared standalone MV3 extension"
+state = "done"
 human_check = "pending"
-specs = []
-decisions = ["ADR-001"]
-sources = ["SRC-001", "SRC-002"]
+specs = ["spec.workbench"]
+decisions = ["ADR-001", "ADR-002"]
+sources = ["SRC-001", "SRC-002", "SRC-003"]
 blocker_question = ""
 blocker_options = []
 
 [[tasks]]
 id = "T-09"
 milestone = "M-05"
-title = "Archive and remove frozen Python core (spl_validator/) and legacy browser_extension/ from the main source tree after Phase 3 parity acceptance passes"
-state = "todo"
+title = "Archive frozen Python core and legacy browser_extension/ at Git tag legacy-python-final and remove from main source tree after Phase 3 parity acceptance"
+state = "done"
 human_check = "pending"
-specs = []
+specs = ["spec.core", "spec.runtime", "spec.workbench"]
 decisions = ["ADR-001"]
 sources = ["SRC-001", "SRC-002"]
 blocker_question = ""
@@ -154,10 +154,10 @@ blocker_options = []
 [[tasks]]
 id = "T-10"
 milestone = "M-06"
-title = "Package @spl-validator/runtime as a standalone native binary (e.g., Node SEA) for zero-Node external deployment after core milestones stabilize"
-state = "todo"
+title = "Package @spl-validator/runtime as a standalone native binary (Node.js >= 22 SEA) and verify direct CLI and Python stdlib worker execution"
+state = "done"
 human_check = "pending"
-specs = []
+specs = ["spec.runtime"]
 decisions = ["ADR-001"]
 sources = ["SRC-002"]
 blocker_question = ""

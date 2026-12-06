@@ -15,19 +15,19 @@ grill_cadence_modules = 4
 review_anchor_sha = "816a5a5"
 
 [adoption]
-# Existing codebase starts in "observed" mode (report structural gaps without blocking CI).
-stage = "observed"
-managed_paths = []
+# Full TypeScript single-core adoption after Phase 3 parity acceptance and legacy Python retirement.
+stage = "adopted"
+managed_paths = ["typescript/core/src", "typescript/runtime/src", "typescript/workbench/src", "typescript/extension/src"]
 
 [layout]
-source_roots = ["typescript", "spl_validator"]
+source_roots = ["typescript"]
 placeholder_names = ["README.md", ".gitkeep"]
 harness_paths = [
   "tests",
-  "tools",
   "docs",
-  "browser_extension",
   "typescript/core/test",
+  "typescript/runtime/test",
+  "typescript/workbench/test",
   "typescript/scripts",
 ]
 

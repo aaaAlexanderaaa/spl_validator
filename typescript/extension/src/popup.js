@@ -1,19 +1,18 @@
-import { validate, buildValidationJsonDict } from "@spl-validator/core";
+// Role: Standalone MV3 extension popup directly mounting @spl-validator/workbench (zero local server, zero duplicated UI).
+import { SplWorkbench } from "@spl-validator/workbench";
 
-function $(id) {
-  return document.getElementById(id);
-}
+const DEFAULT_SPL = `index=web sourcetype=access_combined
+| eval duration_s = round(duration_ms / 1000, 2)
+| stats count avg(duration_s) AS avg_s BY host`;
 
-$("go").addEventListener("click", () => {
-  const spl = $("spl").value;
-  const status = $("status");
-  const out = $("out");
-  status.textContent = "";
-  out.textContent = "";
-  const result = validate(spl, { strict: false });
-  status.innerHTML = result.is_valid
-    ? '<span class="ok">Valid</span> (warnings may still apply)'
-    : '<span class="bad">Invalid</span>';
-  const json = buildValidationJsonDict(result, result.ast, { warningGroups: "all" });
-  out.textContent = JSON.stringify(json, null, 2);
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.getElementById("ext-workbench");
+  if (!root) return;
+  SplWorkbench.create(root, {
+    spl: DEFAULT_SPL,
+    mode: "compact",
+    strict: true,
+    canvasHeight: 250,
+    title: "SPL Validator",
+  });
 });

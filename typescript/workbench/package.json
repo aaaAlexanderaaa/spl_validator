@@ -1,0 +1,30 @@
+{
+  "name": "@spl-validator/workbench",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs"
+    },
+    "./autoloader": "./dist/spl-workbench.autoloader.js",
+    "./global": "./dist/spl-workbench.global.js",
+    "./style.css": "./dist/spl-workbench.css"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/build.mjs",
+    "test": "npm run build && npx tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@spl-validator/core": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

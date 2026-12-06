@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const coreEntry = join(root, "..", "core", "dist", "index.js");
+const workbenchEntry = join(root, "..", "workbench", "dist", "index.mjs");
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
@@ -21,6 +22,7 @@ await esbuild.build({
   minify: true,
   alias: {
     "@spl-validator/core": coreEntry,
+    "@spl-validator/workbench": workbenchEntry,
   },
   logLevel: "info",
 });
@@ -32,4 +34,4 @@ const manifestPath = join(root, "src", "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 writeFileSync(join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
 
-console.log(`Built standalone extension to ${dist}`);
+console.log(`Built standalone MV3 extension sharing @spl-validator/workbench to ${dist}`);

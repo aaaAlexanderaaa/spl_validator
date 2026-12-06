@@ -6,7 +6,8 @@
     "build": "node scripts/build.mjs"
   },
   "dependencies": {
-    "@spl-validator/core": "*"
+    "@spl-validator/core": "*",
+    "@spl-validator/workbench": "*"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

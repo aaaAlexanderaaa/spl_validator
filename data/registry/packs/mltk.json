@@ -1,0 +1,102 @@
+{
+  "name": "mltk",
+  "description": "Splunk Machine Learning Toolkit (MLTK) custom search commands",
+  "default_enabled": true,
+  "commands": {
+    "ai": {
+      "name": "ai",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "apply": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "apply",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "deletemodel": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "deletemodel",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "experiment": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "experiment",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "fit": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fit",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "listmodels": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "listmodels",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "sample": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "sample",
+      "optional_args": {
+        "count": "int",
+        "prob": "float",
+        "seed": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "score": {
+      "name": "score",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "summary": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "summary",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    }
+  },
+  "aliases": {}
+}

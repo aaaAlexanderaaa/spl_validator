@@ -1,0 +1,2295 @@
+{
+  "schema_version": "1.0",
+  "splunk_version": "10.0.1",
+  "source": "Reconciled from data/official_conf/searchbnf.conf and data/official_conf/help_splunk_10_0_snapshot.json",
+  "commands": {
+    "abstract": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "abstract",
+      "optional_args": {
+        "maxlines": "int",
+        "maxterms": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "accum": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "accum",
+      "optional_args": {},
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "addcoltotals": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "addcoltotals",
+      "optional_args": {
+        "label": "str",
+        "labelfield": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "addinfo": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "addinfo",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "addtotals": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "addtotals",
+      "optional_args": {
+        "col": "bool",
+        "fieldname": "str",
+        "label": "str",
+        "labelfield": "str",
+        "row": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "analyzefields": {
+      "name": "analyzefields",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "anomalies": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "anomalies",
+      "optional_args": {
+        "action": "str",
+        "denylist": "str",
+        "denylistthreshold": "float",
+        "field": "str",
+        "labelonly": "bool",
+        "maxvalues": "int",
+        "normalize": "bool",
+        "threshold": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "anomalousvalue": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "anomalousvalue",
+      "optional_args": {
+        "action": "str",
+        "maxanofreq": "float",
+        "minsupcount": "int",
+        "minsupfreq": "float",
+        "pthresh": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "anomalydetection": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "anomalydetection",
+      "optional_args": {
+        "action": "str",
+        "cutoff": "float",
+        "field": "str",
+        "method": "str",
+        "pthresh": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "append": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": "append",
+      "name": "append",
+      "optional_args": {
+        "extendtimerange": "bool",
+        "maxout": "int",
+        "maxtime": "int",
+        "timeout": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "dataset"
+    },
+    "appendcols": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": "subsearch",
+      "name": "appendcols",
+      "optional_args": {
+        "override": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "dataset"
+    },
+    "appendpipe": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "appendpipe",
+      "optional_args": {
+        "run_in_preview": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "dataset"
+    },
+    "arules": {
+      "name": "arules",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "associate": {
+      "name": "associate",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "autoregress": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "autoregress",
+      "optional_args": {
+        "p": "str"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "bin": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "bin",
+      "optional_args": {
+        "aligntime": "str",
+        "bins": "int",
+        "end": "int",
+        "maxbins": "int",
+        "minspan": "str",
+        "span": "str",
+        "start": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "bucketdir": {
+      "name": "bucketdir",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "chart": {
+      "clauses": [
+        "OVER",
+        "BY",
+        "dedup_splitvals"
+      ],
+      "filters_events": false,
+      "limit_key": "stats_memory",
+      "name": "chart",
+      "optional_args": {
+        "agg": "str",
+        "cont": "bool",
+        "format": "str",
+        "limit": "int",
+        "nullstr": "str",
+        "otherstr": "str",
+        "sep": "str",
+        "usenull": "bool",
+        "useother": "bool"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": "by_clause_excludes",
+      "type": "transforming"
+    },
+    "cluster": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "cluster",
+      "optional_args": {
+        "countfield": "str",
+        "delims": "str",
+        "field": "str",
+        "labelfield": "str",
+        "labelonly": "bool",
+        "match": "str",
+        "showcount": "bool",
+        "t": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "cofilter": {
+      "name": "cofilter",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "collect": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "collect",
+      "optional_args": {
+        "host": "str",
+        "marker": "str",
+        "run_in_preview": "bool",
+        "source": "str",
+        "sourcetype": "str",
+        "testmode": "bool"
+      },
+      "required_args": [
+        "index"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "concurrency": {
+      "name": "concurrency",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "contingency": {
+      "name": "contingency",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "convert": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "convert",
+      "optional_args": {
+        "mktime": "bool",
+        "timeformat": "str"
+      },
+      "required_args": [
+        "conversion"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "correlate": {
+      "name": "correlate",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": "correlate",
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "datamodel": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "datamodel",
+      "optional_args": {
+        "allow_old_summaries": "bool",
+        "search": "str",
+        "strict_fields": "bool"
+      },
+      "required_args": [
+        "datamodel_name"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "dbinspect": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "dbinspect",
+      "optional_args": {
+        "span": "str",
+        "splunk_server": "str"
+      },
+      "required_args": [
+        "index"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "debug": {
+      "name": "debug",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "dedup": {
+      "clauses": [],
+      "filters_events": true,
+      "limit_key": null,
+      "name": "dedup",
+      "optional_args": {
+        "consecutive": "bool",
+        "keepempty": "bool",
+        "keepevents": "bool",
+        "sortby": "str"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": "keeps_first",
+      "type": "streaming"
+    },
+    "delete": {
+      "name": "delete",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": true
+    },
+    "delta": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "delta",
+      "optional_args": {
+        "p": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "diff": {
+      "name": "diff",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "dump": {
+      "name": "dump",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "editinfo": {
+      "name": "editinfo",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "erex": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "erex",
+      "optional_args": {
+        "counterexamples": "str",
+        "examples": "str",
+        "fromfield": "str",
+        "maxtrainers": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "eval": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "eval",
+      "optional_args": {},
+      "required_args": [
+        "assignment"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "eventcount": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "eventcount",
+      "optional_args": {
+        "index": "str",
+        "list_vix": "bool",
+        "report_size": "bool",
+        "summarize": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "eventstats": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": "stats_memory",
+      "name": "eventstats",
+      "optional_args": {
+        "allnum": "bool"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": "by_clause_excludes",
+      "type": "streaming"
+    },
+    "extract": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "extract",
+      "optional_args": {
+        "auto": "bool",
+        "clean_keys": "bool",
+        "keep_empty_vals": "bool",
+        "kvdelim": "str",
+        "limit": "int",
+        "maxchars": "int",
+        "mv_add": "bool",
+        "pairdelim": "str",
+        "reload": "bool",
+        "segment": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "fieldformat": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fieldformat",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "fields": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fields",
+      "optional_args": {},
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "fieldsummary": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fieldsummary",
+      "optional_args": {
+        "maxvals": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "filldown": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "filldown",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "fillnull": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fillnull",
+      "optional_args": {
+        "value": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "findkeywords": {
+      "name": "findkeywords",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "findtypes": {
+      "name": "findtypes",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "folderize": {
+      "name": "folderize",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "foreach": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "foreach",
+      "optional_args": {
+        "fieldstr": "str",
+        "matchstr": "str",
+        "mode": "str"
+      },
+      "required_args": [
+        "field_pattern"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "format": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "format",
+      "optional_args": {
+        "emptystr": "str",
+        "maxresults": "int",
+        "mvsep": "str",
+        "quote": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "from": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "from",
+      "optional_args": {},
+      "required_args": [
+        "dataset"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "fromjson": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "fromjson",
+      "optional_args": {
+        "field": "str",
+        "max_depth": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "gauge": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "gauge",
+      "optional_args": {},
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "gentimes": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "gentimes",
+      "optional_args": {
+        "end": "str",
+        "increment": "str"
+      },
+      "required_args": [
+        "start"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "geom": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "geom",
+      "optional_args": {
+        "featureIdField": "str",
+        "gen": "float",
+        "max_x": "float",
+        "max_y": "float",
+        "min_x": "float",
+        "min_y": "float"
+      },
+      "required_args": [
+        "featureCollection"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "geomfilter": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "geomfilter",
+      "optional_args": {
+        "max_x": "float",
+        "max_y": "float",
+        "min_x": "float",
+        "min_y": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "geostats": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "geostats",
+      "optional_args": {
+        "binspanlat": "float",
+        "binspanlong": "float",
+        "globallimit": "int",
+        "latfield": "str",
+        "locallimit": "int",
+        "longfield": "str",
+        "maxzoomlevel": "int",
+        "outputlatfield": "str",
+        "outputlongfield": "str",
+        "translatetoxy": "bool"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "head": {
+      "clauses": [],
+      "filters_events": true,
+      "limit_key": "head",
+      "name": "head",
+      "optional_args": {
+        "keeplast": "bool",
+        "limit": "int",
+        "null": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming_centralized"
+    },
+    "highlight": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "highlight",
+      "optional_args": {},
+      "required_args": [
+        "terms"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "history": {
+      "name": "history",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "iconify": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "iconify",
+      "optional_args": {},
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "ingestpreview": {
+      "name": "ingestpreview",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "inputcsv": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "inputcsv",
+      "optional_args": {
+        "append": "bool",
+        "events": "bool",
+        "max": "int",
+        "start": "int"
+      },
+      "required_args": [
+        "filename"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "inputlookup": {
+      "clauses": [
+        "WHERE"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "inputlookup",
+      "optional_args": {
+        "append": "bool",
+        "max": "int",
+        "start": "int",
+        "strict": "bool"
+      },
+      "required_args": [
+        "filename"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "iplocation": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "iplocation",
+      "optional_args": {
+        "allfields": "bool",
+        "lang": "str",
+        "prefix": "str"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "join": {
+      "clauses": [
+        "WHERE"
+      ],
+      "filters_events": true,
+      "limit_key": "join_subsearch",
+      "name": "join",
+      "optional_args": {
+        "earlier": "bool",
+        "left": "str",
+        "max": "int",
+        "overwrite": "bool",
+        "return_multivalue": "bool",
+        "right": "str",
+        "type": "str",
+        "usetime": "bool"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": "join_excludes",
+      "type": "dataset"
+    },
+    "kmeans": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "kmeans",
+      "optional_args": {
+        "cfield": "str",
+        "dt": "str",
+        "k": "int",
+        "maxiters": "int",
+        "reps": "int",
+        "showcentroid": "bool",
+        "t": "float"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "kvform": {
+      "name": "kvform",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "loadjob": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "loadjob",
+      "optional_args": {
+        "artifact_offset": "int",
+        "events": "bool",
+        "ignore_running": "bool",
+        "job_delegate": "str"
+      },
+      "required_args": [
+        "job_id"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "localize": {
+      "name": "localize",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "localop": {
+      "name": "localop",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "lookup": {
+      "clauses": [
+        "OUTPUT",
+        "OUTPUTNEW"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "lookup",
+      "optional_args": {
+        "event_time_field": "str",
+        "local": "bool",
+        "update": "bool"
+      },
+      "required_args": [
+        "lookup_name",
+        "field"
+      ],
+      "semantic_key": "lookup_input_required",
+      "type": "streaming"
+    },
+    "macro": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "macro",
+      "optional_args": {},
+      "required_args": [
+        "macro"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "makecontinuous": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "makecontinuous",
+      "optional_args": {
+        "bins": "int",
+        "end": "int",
+        "span": "str",
+        "start": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "makemv": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "makemv",
+      "optional_args": {
+        "allowempty": "bool",
+        "delim": "str",
+        "setsv": "bool",
+        "tokenizer": "str"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "makeresults": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "makeresults",
+      "optional_args": {
+        "annotate": "bool",
+        "count": "int",
+        "splunk_server": "str",
+        "splunk_server_group": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "map": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "map",
+      "optional_args": {
+        "maxsearches": "int"
+      },
+      "required_args": [
+        "search"
+      ],
+      "semantic_key": "map_expensive",
+      "type": "streaming"
+    },
+    "mcatalog": {
+      "clauses": [
+        "WHERE"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "mcatalog",
+      "optional_args": {
+        "local": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "mcollect": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "mcollect",
+      "optional_args": {
+        "host": "str",
+        "index": "str",
+        "marker": "str",
+        "source": "str",
+        "sourcetype": "str",
+        "split": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "metadata": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "metadata",
+      "optional_args": {
+        "index": "str",
+        "splunk_server": "str",
+        "splunk_server_group": "str"
+      },
+      "required_args": [
+        "type"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "metasearch": {
+      "name": "metasearch",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "meventcollect": {
+      "name": "meventcollect",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "mpreview": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "mpreview",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "mrollup": {
+      "name": "mrollup",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "mstats": {
+      "clauses": [
+        "WHERE",
+        "BY",
+        "GROUPBY",
+        "FROM"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "mstats",
+      "optional_args": {
+        "align_timestamp": "str",
+        "append": "bool",
+        "chunk_size": "int",
+        "indexes": "str",
+        "local": "bool",
+        "prestats": "bool",
+        "span": "str"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "multikv": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "multikv",
+      "optional_args": {
+        "conf": "str",
+        "copyattrs": "bool",
+        "fields": "str",
+        "filter": "str",
+        "forceheader": "int",
+        "header": "str",
+        "multitable": "bool",
+        "noheader": "bool",
+        "rmorig": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "multisearch": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "multisearch",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "mvcombine": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "mvcombine",
+      "optional_args": {
+        "delim": "str"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "mvexpand": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": "mvexpand",
+      "name": "mvexpand",
+      "optional_args": {
+        "limit": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "nokv": {
+      "name": "nokv",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "nomv": {
+      "name": "nomv",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "oldreturn": {
+      "name": "oldreturn",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "outlier": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "outlier",
+      "optional_args": {
+        "action": "str",
+        "field": "str",
+        "mark": "bool",
+        "param": "float",
+        "uselower": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "outputcsv": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "outputcsv",
+      "optional_args": {
+        "append": "bool",
+        "create_empty": "bool",
+        "override_if_empty": "bool",
+        "singlefile": "bool"
+      },
+      "required_args": [
+        "filename"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "outputlookup": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "outputlookup",
+      "optional_args": {
+        "append": "bool",
+        "create_empty": "bool",
+        "createinapp": "bool",
+        "key_field": "str",
+        "max": "int",
+        "override_if_empty": "bool"
+      },
+      "required_args": [
+        "filename"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "outputtext": {
+      "name": "outputtext",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "overlap": {
+      "name": "overlap",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "pivot": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "pivot",
+      "optional_args": {},
+      "required_args": [
+        "datamodel",
+        "object"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "predict": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "predict",
+      "optional_args": {
+        "algorithm": "str",
+        "correlate": "str",
+        "future_timespan": "int",
+        "holdback": "int",
+        "lower": "int",
+        "period": "int",
+        "suppress": "str",
+        "upper": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "prjob": {
+      "name": "prjob",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "rangemap": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "rangemap",
+      "optional_args": {
+        "default": "str"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "rare": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "rare",
+      "optional_args": {
+        "countfield": "str",
+        "limit": "int",
+        "percentfield": "str",
+        "showcount": "bool",
+        "showperc": "bool"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": "top_rare_excludes",
+      "type": "transforming"
+    },
+    "rawstats": {
+      "name": "rawstats",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "redistribute": {
+      "name": "redistribute",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "regex": {
+      "clauses": [],
+      "filters_events": true,
+      "limit_key": null,
+      "name": "regex",
+      "optional_args": {
+        "field": "str"
+      },
+      "required_args": [
+        "regex"
+      ],
+      "semantic_key": "regex_filters",
+      "type": "streaming"
+    },
+    "reltime": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "reltime",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "rename": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "rename",
+      "optional_args": {},
+      "required_args": [
+        "rename_pairs"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "replace": {
+      "clauses": [
+        "IN"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "replace",
+      "optional_args": {},
+      "required_args": [
+        "wc_string",
+        "with_string"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "require": {
+      "name": "require",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "rest": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "rest",
+      "optional_args": {
+        "count": "int",
+        "splunk_server": "str",
+        "timeout": "int"
+      },
+      "required_args": [
+        "uri"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "return": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "return",
+      "optional_args": {
+        "count": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "reverse": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "reverse",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "rex": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "rex",
+      "optional_args": {
+        "field": "str",
+        "max_match": "int",
+        "mode": "str",
+        "offset_field": "str"
+      },
+      "required_args": [
+        "regex"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "rtorder": {
+      "name": "rtorder",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "runshellscript": {
+      "name": "runshellscript",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "savedsearch": {
+      "name": "savedsearch",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "script": {
+      "name": "script",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "scrub": {
+      "name": "scrub",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "search": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "search",
+      "optional_args": {
+        "earliest": "str",
+        "host": "str",
+        "index": "str",
+        "latest": "str",
+        "source": "str",
+        "sourcetype": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "searchtxn": {
+      "name": "searchtxn",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "selfjoin": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "selfjoin",
+      "optional_args": {
+        "keepsingle": "bool",
+        "max": "int",
+        "overwrite": "bool"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": null,
+      "type": "dataset"
+    },
+    "sendalert": {
+      "name": "sendalert",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sendemail": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "sendemail",
+      "optional_args": {
+        "bcc": "str",
+        "cc": "str",
+        "format": "str",
+        "from": "str",
+        "inline": "bool",
+        "message": "str",
+        "sendcsv": "bool",
+        "sendpdf": "bool",
+        "sendresults": "bool",
+        "server": "str",
+        "subject": "str"
+      },
+      "required_args": [
+        "to"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "set": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "set",
+      "optional_args": {},
+      "required_args": [
+        "operation"
+      ],
+      "semantic_key": null,
+      "type": "dataset"
+    },
+    "setfields": {
+      "name": "setfields",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "showargs": {
+      "name": "showargs",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sichart": {
+      "name": "sichart",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sirare": {
+      "name": "sirare",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sistats": {
+      "name": "sistats",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sitimechart": {
+      "name": "sitimechart",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sitop": {
+      "name": "sitop",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "sort": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": "sort",
+      "name": "sort",
+      "optional_args": {
+        "auto": "str",
+        "d": "bool",
+        "ip": "str",
+        "limit": "int",
+        "num": "str",
+        "str": "str"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "spath": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "spath",
+      "optional_args": {
+        "input": "str",
+        "output": "str",
+        "path": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "stats": {
+      "clauses": [
+        "BY",
+        "dedup_splitvals"
+      ],
+      "filters_events": false,
+      "limit_key": "stats_memory",
+      "name": "stats",
+      "optional_args": {
+        "allnum": "bool",
+        "delim": "str",
+        "partitions": "int"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": "by_clause_excludes",
+      "type": "transforming"
+    },
+    "strcat": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "strcat",
+      "optional_args": {
+        "allrequired": "bool"
+      },
+      "required_args": [
+        "field_list",
+        "dest_field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "streamstats": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": "stats_memory",
+      "name": "streamstats",
+      "optional_args": {
+        "allnum": "bool",
+        "current": "bool",
+        "global": "bool",
+        "reset_after": "str",
+        "reset_before": "str",
+        "reset_on_change": "bool",
+        "time_window": "str",
+        "window": "int"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": "by_clause_excludes",
+      "type": "streaming_centralized"
+    },
+    "surrounding": {
+      "name": "surrounding",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "table": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "table",
+      "optional_args": {},
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "tags": {
+      "name": "tags",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "tail": {
+      "clauses": [],
+      "filters_events": true,
+      "limit_key": "tail",
+      "name": "tail",
+      "optional_args": {
+        "limit": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming_centralized"
+    },
+    "timechart": {
+      "clauses": [
+        "BY",
+        "dedup_splitvals"
+      ],
+      "filters_events": false,
+      "limit_key": "stats_memory",
+      "name": "timechart",
+      "optional_args": {
+        "agg": "str",
+        "bins": "int",
+        "cont": "bool",
+        "fixedrange": "bool",
+        "format": "str",
+        "limit": "int",
+        "nullstr": "str",
+        "otherstr": "str",
+        "partial": "bool",
+        "sep": "str",
+        "span": "str",
+        "usenull": "bool",
+        "useother": "bool"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": "by_clause_excludes",
+      "type": "transforming"
+    },
+    "timewrap": {
+      "name": "timewrap",
+      "type": "transforming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "tojson": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "tojson",
+      "optional_args": {
+        "include_nulls": "bool",
+        "output_field": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "top": {
+      "clauses": [
+        "BY"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "top",
+      "optional_args": {
+        "countfield": "str",
+        "limit": "int",
+        "otherstr": "str",
+        "percentfield": "str",
+        "showcount": "bool",
+        "showperc": "bool",
+        "useother": "bool"
+      },
+      "required_args": [
+        "field_list"
+      ],
+      "semantic_key": "top_rare_excludes",
+      "type": "transforming"
+    },
+    "transaction": {
+      "clauses": [
+        "startswith",
+        "endswith"
+      ],
+      "filters_events": true,
+      "limit_key": "transaction",
+      "name": "transaction",
+      "optional_args": {
+        "connected": "bool",
+        "delim": "str",
+        "keeporphans": "bool",
+        "maxevents": "int",
+        "maxopenevents": "int",
+        "maxopentxn": "int",
+        "maxpause": "str",
+        "maxspan": "str",
+        "mvlist": "bool",
+        "name": "str",
+        "unifyends": "bool"
+      },
+      "required_args": [],
+      "semantic_key": "transaction_orphans",
+      "type": "transforming"
+    },
+    "transpose": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "transpose",
+      "optional_args": {
+        "column_name": "str",
+        "header_field": "str",
+        "include_empty": "bool"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "trendline": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "trendline",
+      "optional_args": {},
+      "required_args": [
+        "trendtype",
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "tscollect": {
+      "name": "tscollect",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "tstats": {
+      "clauses": [
+        "FROM",
+        "WHERE",
+        "BY",
+        "GROUPBY"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "tstats",
+      "optional_args": {
+        "allow_old_summaries": "bool",
+        "append": "bool",
+        "chunk_size": "int",
+        "include_reduced_buckets": "bool",
+        "local": "bool",
+        "prestats": "bool",
+        "span": "str",
+        "summariesonly": "bool"
+      },
+      "required_args": [
+        "aggregation"
+      ],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "typeahead": {
+      "name": "typeahead",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "typelearner": {
+      "name": "typelearner",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "typer": {
+      "name": "typer",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "union": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "union",
+      "optional_args": {
+        "maxout": "int",
+        "maxtime": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "uniq": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "uniq",
+      "optional_args": {},
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "untable": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "untable",
+      "optional_args": {},
+      "required_args": [
+        "key_field",
+        "attribute_field",
+        "value_field"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "walklex": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "walklex",
+      "optional_args": {
+        "index": "str",
+        "type": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "generating"
+    },
+    "where": {
+      "clauses": [],
+      "filters_events": true,
+      "limit_key": null,
+      "name": "where",
+      "optional_args": {},
+      "required_args": [
+        "expression"
+      ],
+      "semantic_key": "filters_events",
+      "type": "streaming"
+    },
+    "x11": {
+      "clauses": [
+        "AS"
+      ],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "x11",
+      "optional_args": {
+        "mult": "bool",
+        "period": "int"
+      },
+      "required_args": [
+        "field"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    },
+    "xmlkv": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "xmlkv",
+      "optional_args": {
+        "maxinputs": "int"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "xmlunescape": {
+      "name": "xmlunescape",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "xpath": {
+      "name": "xpath",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "xyseries": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "xyseries",
+      "optional_args": {
+        "format": "str",
+        "grouped": "bool",
+        "sep": "str"
+      },
+      "required_args": [
+        "x_field",
+        "y_field",
+        "value_field"
+      ],
+      "semantic_key": null,
+      "type": "transforming"
+    }
+  },
+  "aliases": {
+    "af": "analyzefields",
+    "ar": "autoregress",
+    "bucket": "bin",
+    "common": "top",
+    "counttable": "contingency",
+    "ctable": "contingency",
+    "discretize": "bin",
+    "excerpt": "abstract",
+    "hilite": "highlight",
+    "kv": "extract",
+    "maketable": "xyseries",
+    "msearch": "mpreview",
+    "outlierfilter": "outlier",
+    "run": "script",
+    "savedsplunk": "savedsearch",
+    "slc": "cluster",
+    "stash": "collect",
+    "sumindex": "collect",
+    "summaryindex": "collect",
+    "transam": "transaction"
+  },
+  "generatingCommands": [
+    "datamodel",
+    "dbinspect",
+    "eventcount",
+    "from",
+    "gentimes",
+    "history",
+    "ingestpreview",
+    "inputcsv",
+    "inputlookup",
+    "loadjob",
+    "macro",
+    "makeresults",
+    "mcatalog",
+    "metadata",
+    "metasearch",
+    "mpreview",
+    "mstats",
+    "multisearch",
+    "oldreturn",
+    "rest",
+    "savedsearch",
+    "search",
+    "searchtxn",
+    "tstats",
+    "typeahead",
+    "union",
+    "walklex"
+  ],
+  "evalExpressionCommands": [
+    "eval",
+    "fieldformat",
+    "where"
+  ],
+  "statsAggregationCommands": [
+    "chart",
+    "eventstats",
+    "rare",
+    "stats",
+    "streamstats",
+    "timechart",
+    "top"
+  ]
+}

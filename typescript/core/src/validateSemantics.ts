@@ -1,20 +1,25 @@
 import type { Command, Pipeline } from "./ast.js";
 import { addWarning } from "./models/result.js";
 import type { ValidationResult } from "./models/result.js";
-import { getCommand } from "./registry.js";
+import { DEFAULT_REGISTRY } from "./registry.js";
+import type { Registry } from "./registry.js";
 import { getSemanticWarning } from "./analyzer/limitsSemantic.js";
 
 const AGG_COMMANDS = new Set(["stats", "chart", "timechart", "eventstats", "streamstats"]);
 
-export function validateSemantics(pipeline: Pipeline, result: ValidationResult): void {
+export function validateSemantics(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   const byClauses: { cmd: Command; fieldsStr: string }[] = [];
   const filterCmds: Command[] = [];
   const semKeyHits = new Map<string, { cmd: Command; msg: string; sug?: string }[]>();
 
   for (const cmd of pipeline.commands) {
-    const cmdDef = getCommand(cmd.name);
+    const cmdDef = registry.getCommand(cmd.name);
     if (!cmdDef) continue;
-    const cmdName = cmd.name.toLowerCase();
+    const cmdName = cmdDef.name.toLowerCase();
 
     if (AGG_COMMANDS.has(cmdName)) {
       const by = cmd.clauses.BY;

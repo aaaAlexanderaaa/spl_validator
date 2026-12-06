@@ -2,6 +2,8 @@ import type { Command, Pipeline } from "../ast.js";
 import { addError } from "../models/result.js";
 import type { ValidationResult } from "../models/result.js";
 import { pos } from "../tokens.js";
+import { DEFAULT_REGISTRY } from "../registry.js";
+import type { Registry } from "../registry.js";
 
 export enum DataState {
   NONE = "no_data",
@@ -68,7 +70,11 @@ const COMMAND_DATA_FLOW: Record<string, [DataState, DataState]> = {
   map: [DataState.ANY, DataState.ANY],
 };
 
-export function validateSequence(pipeline: Pipeline, result: ValidationResult): void {
+export function validateSequence(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   if (!pipeline.commands.length) {
     addError(result, "SPL005", "Empty pipeline - add a search command", pos(1, 1, 0), pos(1, 1, 0));
     return;
@@ -80,9 +86,16 @@ export function validateSequence(pipeline: Pipeline, result: ValidationResult): 
 
   for (let i = 0; i < pipeline.commands.length; i++) {
     const cmd = pipeline.commands[i]!;
-    const cmdName = cmd.name.toLowerCase();
-    const knownFlow = cmdName in COMMAND_DATA_FLOW;
-    const flow = COMMAND_DATA_FLOW[cmdName] ?? [DataState.ANY, DataState.ANY];
+    const cmdName = registry.canonicalCommandName(cmd.name);
+    const cmdDef = registry.getCommand(cmdName);
+    const knownFlow = cmdName in COMMAND_DATA_FLOW || cmdDef !== undefined;
+    const flow: [DataState, DataState] =
+      COMMAND_DATA_FLOW[cmdName] ??
+      (cmdDef?.type === "generating"
+        ? [DataState.NONE, DataState.EVENTS]
+        : cmdDef?.type === "transforming"
+          ? [DataState.ANY, DataState.AGGREGATED]
+          : [DataState.ANY, DataState.ANY]);
     const [required, produces] = flow;
 
     if (i === 0 && required !== DataState.NONE && required !== DataState.ANY) {

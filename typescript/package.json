@@ -4,11 +4,15 @@
   "workspaces": [
     "core",
     "runtime",
+    "workbench",
     "extension"
   ],
   "scripts": {
-    "build": "npm run build -w core && npm run build -w runtime && npm run build -w extension",
-    "test": "npm run test -w core",
-    "registry:export": "python3 scripts/export_registry.py"
+    "build": "npm run build -w core && npm run build -w runtime && npm run build -w workbench && npm run build -w extension",
+    "build:sea": "npm run build -w core && npm run build:sea -w runtime",
+    "test": "npm run test -w core && npm run test -w runtime && npm run test -w workbench",
+    "registry:build": "node scripts/build-registry.mjs",
+    "audit:official": "node scripts/audit-official.mjs",
+    "scan:detections": "node scripts/scan-external-detections.mjs"
   }
 }

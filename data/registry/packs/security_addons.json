@@ -1,0 +1,63 @@
+{
+  "name": "security_addons",
+  "description": "Common Splunk security add-on commands (CyberChef, URL Toolbox, Enterprise Security)",
+  "default_enabled": true,
+  "commands": {
+    "cyberchef": {
+      "clauses": [],
+      "filters_events": false,
+      "limit_key": null,
+      "name": "cyberchef",
+      "optional_args": {
+        "infield": "str",
+        "jsonrecipe": "str",
+        "outfield": "str",
+        "recipe": "str"
+      },
+      "required_args": [],
+      "semantic_key": null,
+      "type": "streaming"
+    },
+    "notable": {
+      "name": "notable",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "risk": {
+      "name": "risk",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "ut_parse": {
+      "name": "ut_parse",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "ut_shannon": {
+      "name": "ut_shannon",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    }
+  },
+  "aliases": {}
+}

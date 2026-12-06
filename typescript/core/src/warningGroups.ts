@@ -40,7 +40,8 @@ const DIAGNOSTIC_CODES = new Set(["SPL052", "SPL053"]);
 export function warningGroup(issue: ValidationIssue): string {
   const code = issue.code;
   if (code.startsWith("LIM")) return GROUP_LIMITS;
-  if (code.startsWith("FLD")) return GROUP_SCHEMA;
+  if (code.startsWith("FLD") || code.startsWith("LKP") || code.startsWith("LIN")) return GROUP_SCHEMA;
+  if (code.startsWith("MAC")) return GROUP_DIAGNOSTIC;
   if (code.startsWith("SEM-") || code.startsWith("SEM")) return GROUP_SEMANTIC;
   if (OPTIMIZATION_CODES.has(code)) return GROUP_OPTIMIZATION;
   if (STYLE_CODES.has(code)) return GROUP_STYLE;

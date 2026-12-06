@@ -1,0 +1,1281 @@
+{
+  "schema_version": "1.0",
+  "splunk_version": "10.0",
+  "source": "Reconciled against data/official_conf/help_splunk_10_0_snapshot.json",
+  "functions": {
+    "abs": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "abs",
+      "syntax": "abs(<num>)"
+    },
+    "acos": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "acos",
+      "syntax": "acos(<num>)"
+    },
+    "acosh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "acosh",
+      "syntax": "acosh(<num>)"
+    },
+    "asin": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "asin",
+      "syntax": "asin(<num>)"
+    },
+    "asinh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "asinh",
+      "syntax": "asinh(<num>)"
+    },
+    "atan": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "atan",
+      "syntax": "atan(<num>)"
+    },
+    "atan2": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "atan2",
+      "syntax": "atan2(<num>,<num>)"
+    },
+    "atanh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "atanh",
+      "syntax": "atanh(<num>)"
+    },
+    "avg": {
+      "category": "evaluation_and_statistical",
+      "context": "both",
+      "max_args": null,
+      "min_args": 1,
+      "name": "avg",
+      "syntax": "avg(<field>|eval(<expr>),...)"
+    },
+    "bit_and": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "bit_and",
+      "syntax": "bit_and(<num>,<num>,...)"
+    },
+    "bit_not": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "bit_not",
+      "syntax": "bit_not(<num>,<bitwidth>)"
+    },
+    "bit_or": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "bit_or",
+      "syntax": "bit_or(<num>,<num>,...)"
+    },
+    "bit_shift_left": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "bit_shift_left",
+      "syntax": "bit_shift_left(<num>,<bits>)"
+    },
+    "bit_shift_right": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "bit_shift_right",
+      "syntax": "bit_shift_right(<num>,<bits>)"
+    },
+    "bit_xor": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "bit_xor",
+      "syntax": "bit_xor(<num>,<num>,...)"
+    },
+    "c": {
+      "name": "c",
+      "min_args": 0,
+      "max_args": 1,
+      "context": "stats",
+      "category": "statistical",
+      "syntax": "c([<field>])"
+    },
+    "case": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "case",
+      "syntax": "case(<cond>,<val>,...,<default>)"
+    },
+    "ceil": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "ceil",
+      "syntax": "ceil(<num>)"
+    },
+    "ceiling": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "ceiling",
+      "syntax": "ceiling(<num>)"
+    },
+    "cidrmatch": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "cidrmatch",
+      "syntax": "cidrmatch(<cidr>,<ip>)"
+    },
+    "coalesce": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 1,
+      "name": "coalesce",
+      "syntax": "coalesce(<field>,...)"
+    },
+    "commands": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "commands",
+      "syntax": "commands(<str>)"
+    },
+    "cos": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "cos",
+      "syntax": "cos(<num>)"
+    },
+    "cosh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "cosh",
+      "syntax": "cosh(<num>)"
+    },
+    "count": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 0,
+      "name": "count",
+      "syntax": "count(<field>)"
+    },
+    "dc": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "dc",
+      "syntax": "dc(<field>)"
+    },
+    "distinct_count": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "distinct_count",
+      "syntax": "distinct_count(<field>)"
+    },
+    "earliest": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "earliest",
+      "syntax": "earliest(<field>)"
+    },
+    "earliest_time": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "earliest_time",
+      "syntax": "earliest_time(<field>)"
+    },
+    "estdc": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "estdc",
+      "syntax": "estdc(<field>)"
+    },
+    "estdc_error": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "estdc_error",
+      "syntax": "estdc_error(<field>)"
+    },
+    "exact": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "exact",
+      "syntax": "exact(<expr>)"
+    },
+    "exp": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "exp",
+      "syntax": "exp(<num>)"
+    },
+    "false": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "false",
+      "syntax": "false()"
+    },
+    "first": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "first",
+      "syntax": "first(<field>)"
+    },
+    "floor": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "floor",
+      "syntax": "floor(<num>)"
+    },
+    "hypot": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "hypot",
+      "syntax": "hypot(<num>,<num>)"
+    },
+    "if": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "if",
+      "syntax": "if(<predicate>,<then>,<else>)"
+    },
+    "ifnull": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 1,
+      "name": "ifnull",
+      "syntax": "ifnull(<field>,...)"
+    },
+    "in": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "in",
+      "syntax": "in(<field>,<val>,...)"
+    },
+    "ipmask": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "ipmask",
+      "syntax": "ipmask(<ip>,<mask>)"
+    },
+    "isarray": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isarray",
+      "syntax": "isarray(<field>)"
+    },
+    "isbool": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isbool",
+      "syntax": "isbool(<field>)"
+    },
+    "isdouble": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isdouble",
+      "syntax": "isdouble(<field>)"
+    },
+    "isint": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isint",
+      "syntax": "isint(<field>)"
+    },
+    "ismv": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "ismv",
+      "syntax": "ismv(<field>)"
+    },
+    "isnotnull": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isnotnull",
+      "syntax": "isnotnull(<field>)"
+    },
+    "isnull": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isnull",
+      "syntax": "isnull(<field>)"
+    },
+    "isnum": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isnum",
+      "syntax": "isnum(<field>)"
+    },
+    "isobject": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isobject",
+      "syntax": "isobject(<field>)"
+    },
+    "isstr": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "isstr",
+      "syntax": "isstr(<field>)"
+    },
+    "json": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "json",
+      "syntax": "json(<str>)"
+    },
+    "json_append": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "json_append",
+      "syntax": "json_append(<json>,<path>,<val>)"
+    },
+    "json_array": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 0,
+      "name": "json_array",
+      "syntax": "json_array(<val>,...)"
+    },
+    "json_array_to_mv": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "json_array_to_mv",
+      "syntax": "json_array_to_mv(<json-array>)"
+    },
+    "json_delete": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "json_delete",
+      "syntax": "json_delete(<json>,<path>)"
+    },
+    "json_entries": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "json_entries",
+      "syntax": "json_entries(<json>)"
+    },
+    "json_extend": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "json_extend",
+      "syntax": "json_extend(<json>,<path>,<val>)"
+    },
+    "json_extract": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "json_extract",
+      "syntax": "json_extract(<json>,<path>,...)"
+    },
+    "json_extract_exact": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "json_extract_exact",
+      "syntax": "json_extract_exact(<json>,<path>)"
+    },
+    "json_has_key": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "json_has_key",
+      "syntax": "json_has_key(<json>,<path>)"
+    },
+    "json_has_key_exact": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "json_has_key_exact",
+      "syntax": "json_has_key_exact(<json>,<path>)"
+    },
+    "json_keys": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "json_keys",
+      "syntax": "json_keys(<json>)"
+    },
+    "json_object": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 0,
+      "name": "json_object",
+      "syntax": "json_object(<key>,<val>,...)"
+    },
+    "json_set": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "json_set",
+      "syntax": "json_set(<json>,<path>,<val>)"
+    },
+    "json_set_exact": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "json_set_exact",
+      "syntax": "json_set_exact(<json>,<path>,<val>)"
+    },
+    "json_valid": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "json_valid",
+      "syntax": "json_valid(<json>)"
+    },
+    "last": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "last",
+      "syntax": "last(<field>)"
+    },
+    "latest": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "latest",
+      "syntax": "latest(<field>)"
+    },
+    "latest_time": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "latest_time",
+      "syntax": "latest_time(<field>)"
+    },
+    "len": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "len",
+      "syntax": "len(<str>)"
+    },
+    "like": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "like",
+      "syntax": "like(<str>,<pattern>)"
+    },
+    "list": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "list",
+      "syntax": "list(<field>)"
+    },
+    "ln": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "ln",
+      "syntax": "ln(<num>)"
+    },
+    "log": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "log",
+      "syntax": "log(<num>,<base>)"
+    },
+    "lookup": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "lookup",
+      "syntax": "lookup(<table>,<lookup-field>,<event-field>)"
+    },
+    "lower": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "lower",
+      "syntax": "lower(<str>)"
+    },
+    "ltrim": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "ltrim",
+      "syntax": "ltrim(<str>,<chars>)"
+    },
+    "match": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "match",
+      "syntax": "match(<str>,<regex>)"
+    },
+    "max": {
+      "category": "evaluation_and_statistical",
+      "context": "both",
+      "max_args": null,
+      "min_args": 1,
+      "name": "max",
+      "syntax": "max(<field>|eval(<expr>),...)"
+    },
+    "md5": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "md5",
+      "syntax": "md5(<str>)"
+    },
+    "mean": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mean",
+      "syntax": "mean(<field>)"
+    },
+    "median": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "median",
+      "syntax": "median(<field>)"
+    },
+    "min": {
+      "category": "evaluation_and_statistical",
+      "context": "both",
+      "max_args": null,
+      "min_args": 1,
+      "name": "min",
+      "syntax": "min(<field>|eval(<expr>),...)"
+    },
+    "mode": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mode",
+      "syntax": "mode(<field>)"
+    },
+    "mv_to_json_array": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mv_to_json_array",
+      "syntax": "mv_to_json_array(<mv>)"
+    },
+    "mvappend": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 1,
+      "name": "mvappend",
+      "syntax": "mvappend(<field>,...)"
+    },
+    "mvcount": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mvcount",
+      "syntax": "mvcount(<mv>)"
+    },
+    "mvdedup": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mvdedup",
+      "syntax": "mvdedup(<mv>)"
+    },
+    "mvfilter": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mvfilter",
+      "syntax": "mvfilter(<predicate-expr>)"
+    },
+    "mvfind": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "mvfind",
+      "syntax": "mvfind(<mv>,<regex>)"
+    },
+    "mvindex": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 2,
+      "name": "mvindex",
+      "syntax": "mvindex(<mv>,<start>,<end>)"
+    },
+    "mvjoin": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "mvjoin",
+      "syntax": "mvjoin(<mv>,<delim>)"
+    },
+    "mvmap": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 2,
+      "name": "mvmap",
+      "syntax": "mvmap(<mv>,<expr>,<var>)"
+    },
+    "mvrange": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 2,
+      "name": "mvrange",
+      "syntax": "mvrange(<start>,<end>,<step>)"
+    },
+    "mvreverse": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mvreverse",
+      "syntax": "mvreverse(<mv>)"
+    },
+    "mvsort": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "mvsort",
+      "syntax": "mvsort(<mv>)"
+    },
+    "mvzip": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 2,
+      "name": "mvzip",
+      "syntax": "mvzip(<mv1>,<mv2>,<delim>)"
+    },
+    "now": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "now",
+      "syntax": "now()"
+    },
+    "null": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "null",
+      "syntax": "null()"
+    },
+    "nullif": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "nullif",
+      "syntax": "nullif(<field1>,<field2>)"
+    },
+    "per_day": {
+      "name": "per_day",
+      "min_args": 1,
+      "max_args": 1,
+      "context": "stats",
+      "category": "statistical_charting",
+      "syntax": "per_day(<field>)"
+    },
+    "per_hour": {
+      "name": "per_hour",
+      "min_args": 1,
+      "max_args": 1,
+      "context": "stats",
+      "category": "statistical_charting",
+      "syntax": "per_hour(<field>)"
+    },
+    "per_minute": {
+      "name": "per_minute",
+      "min_args": 1,
+      "max_args": 1,
+      "context": "stats",
+      "category": "statistical_charting",
+      "syntax": "per_minute(<field>)"
+    },
+    "per_second": {
+      "name": "per_second",
+      "min_args": 1,
+      "max_args": 1,
+      "context": "stats",
+      "category": "statistical_charting",
+      "syntax": "per_second(<field>)"
+    },
+    "pi": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "pi",
+      "syntax": "pi()"
+    },
+    "pow": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "pow",
+      "syntax": "pow(<num>,<num>)"
+    },
+    "printf": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 1,
+      "name": "printf",
+      "syntax": "printf(<format>,<values>,...)"
+    },
+    "random": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "random",
+      "syntax": "random()"
+    },
+    "range": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "range",
+      "syntax": "range(<field>)"
+    },
+    "rate": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "rate",
+      "syntax": "rate(<field>)"
+    },
+    "rate_avg": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "rate_avg",
+      "syntax": "rate_avg(<field>)"
+    },
+    "rate_sum": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "rate_sum",
+      "syntax": "rate_sum(<field>)"
+    },
+    "relative_time": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "relative_time",
+      "syntax": "relative_time(<time>,<relative-spec>)"
+    },
+    "replace": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 3,
+      "name": "replace",
+      "syntax": "replace(<str>,<pattern>,<replacement>)"
+    },
+    "round": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "round",
+      "syntax": "round(<num>,<precision>)"
+    },
+    "rtrim": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "rtrim",
+      "syntax": "rtrim(<str>,<chars>)"
+    },
+    "searchmatch": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "searchmatch",
+      "syntax": "searchmatch(<search-string>)"
+    },
+    "sha1": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sha1",
+      "syntax": "sha1(<str>)"
+    },
+    "sha256": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sha256",
+      "syntax": "sha256(<str>)"
+    },
+    "sha512": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sha512",
+      "syntax": "sha512(<str>)"
+    },
+    "sigfig": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sigfig",
+      "syntax": "sigfig(<num>)"
+    },
+    "sin": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sin",
+      "syntax": "sin(<num>)"
+    },
+    "sinh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sinh",
+      "syntax": "sinh(<num>)"
+    },
+    "sparkline": {
+      "category": "statistical_charting",
+      "context": "stats",
+      "max_args": 2,
+      "min_args": 0,
+      "name": "sparkline",
+      "syntax": "sparkline | sparkline(<agg-expr>,<span>)"
+    },
+    "spath": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "spath",
+      "syntax": "spath(<field>,<path>)"
+    },
+    "split": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "split",
+      "syntax": "split(<str>,<delim>)"
+    },
+    "sqrt": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sqrt",
+      "syntax": "sqrt(<num>)"
+    },
+    "stdev": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "stdev",
+      "syntax": "stdev(<field>)"
+    },
+    "stdevp": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "stdevp",
+      "syntax": "stdevp(<field>)"
+    },
+    "strftime": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "strftime",
+      "syntax": "strftime(<time>,<format>)"
+    },
+    "strptime": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 2,
+      "name": "strptime",
+      "syntax": "strptime(<str>,<format>)"
+    },
+    "substr": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 3,
+      "min_args": 2,
+      "name": "substr",
+      "syntax": "substr(<str>,<start>,<length>)"
+    },
+    "sum": {
+      "category": "evaluation_and_statistical",
+      "context": "both",
+      "max_args": null,
+      "min_args": 1,
+      "name": "sum",
+      "syntax": "sum(<field>|eval(<expr>),...)"
+    },
+    "sumsq": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sumsq",
+      "syntax": "sumsq(<field>)"
+    },
+    "tan": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "tan",
+      "syntax": "tan(<num>)"
+    },
+    "tanh": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "tanh",
+      "syntax": "tanh(<num>)"
+    },
+    "time": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "time",
+      "syntax": "time()"
+    },
+    "toarray": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "toarray",
+      "syntax": "toarray(<field>)"
+    },
+    "tobool": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "tobool",
+      "syntax": "tobool(<field>)"
+    },
+    "todouble": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "todouble",
+      "syntax": "todouble(<field>,<base>)"
+    },
+    "toint": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "toint",
+      "syntax": "toint(<field>,<base>)"
+    },
+    "tomv": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "tomv",
+      "syntax": "tomv(<field>)"
+    },
+    "tonumber": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "tonumber",
+      "syntax": "tonumber(<str>,<base>)"
+    },
+    "toobject": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "toobject",
+      "syntax": "toobject(<field>)"
+    },
+    "tostring": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "tostring",
+      "syntax": "tostring(<field>,<format>)"
+    },
+    "trim": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 2,
+      "min_args": 1,
+      "name": "trim",
+      "syntax": "trim(<str>,<chars>)"
+    },
+    "true": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 0,
+      "min_args": 0,
+      "name": "true",
+      "syntax": "true()"
+    },
+    "typeof": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "typeof",
+      "syntax": "typeof(<field>)"
+    },
+    "upper": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "upper",
+      "syntax": "upper(<str>)"
+    },
+    "urldecode": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "urldecode",
+      "syntax": "urldecode(<str>)"
+    },
+    "validate": {
+      "category": "evaluation",
+      "context": "eval",
+      "max_args": null,
+      "min_args": 2,
+      "name": "validate",
+      "syntax": "validate(<condition>,<msg>,...)"
+    },
+    "values": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "values",
+      "syntax": "values(<field>)"
+    },
+    "var": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "var",
+      "syntax": "var(<field>)"
+    },
+    "varp": {
+      "category": "statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "varp",
+      "syntax": "varp(<field>)"
+    }
+  },
+  "statsArityOverrides": {
+    "avg": {
+      "category": "evaluation_and_statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "avg",
+      "syntax": "avg(<field>|eval(<expr>))"
+    },
+    "max": {
+      "category": "evaluation_and_statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "max",
+      "syntax": "max(<field>|eval(<expr>))"
+    },
+    "min": {
+      "category": "evaluation_and_statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "min",
+      "syntax": "min(<field>|eval(<expr>))"
+    },
+    "sum": {
+      "category": "evaluation_and_statistical",
+      "context": "stats",
+      "max_args": 1,
+      "min_args": 1,
+      "name": "sum",
+      "syntax": "sum(<field>|eval(<expr>))"
+    }
+  }
+}

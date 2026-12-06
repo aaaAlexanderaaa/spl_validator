@@ -1,0 +1,38 @@
+{
+  "name": "dbconnect",
+  "description": "Splunk DB Connect custom search commands",
+  "default_enabled": true,
+  "commands": {
+    "dbxlookup": {
+      "name": "dbxlookup",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "dbxoutput": {
+      "name": "dbxoutput",
+      "type": "streaming",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    },
+    "dbxquery": {
+      "name": "dbxquery",
+      "type": "generating",
+      "required_args": [],
+      "optional_args": {},
+      "clauses": [],
+      "limit_key": null,
+      "semantic_key": null,
+      "filters_events": false
+    }
+  },
+  "aliases": {}
+}

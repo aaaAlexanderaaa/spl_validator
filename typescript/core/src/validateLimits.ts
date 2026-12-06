@@ -1,16 +1,21 @@
 import type { Command, Pipeline } from "./ast.js";
 import { addWarning } from "./models/result.js";
 import type { ValidationResult } from "./models/result.js";
-import { getCommand } from "./registry.js";
+import { DEFAULT_REGISTRY } from "./registry.js";
+import type { Registry } from "./registry.js";
 import { getLimit } from "./analyzer/limitsSemantic.js";
 
-export function validateLimits(pipeline: Pipeline, result: ValidationResult): void {
+export function validateLimits(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   const limitHits = new Map<string, { cmd: Command; msg: string }[]>();
 
   for (const cmd of pipeline.commands) {
-    const cmdDef = getCommand(cmd.name);
+    const cmdDef = registry.getCommand(cmd.name);
     if (!cmdDef?.limit_key) continue;
-    const cname = cmd.name.toLowerCase();
+    const cname = cmdDef.name.toLowerCase();
 
     if (cname === "head" || cname === "tail") {
       let hasCount = false;

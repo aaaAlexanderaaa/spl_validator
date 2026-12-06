@@ -1,5 +1,8 @@
 import type { Pipeline } from "../ast.js";
 import type { Position } from "../tokens.js";
+import type { MacroExpansionResult } from "../macros/expander.js";
+import type { FieldLineageGraph } from "../analyzer/lineageTypes.js";
+import type { AutoFixEdit } from "../analyzer/autofix.js";
 
 export const Severity = {
   ERROR: "error",
@@ -16,6 +19,9 @@ export interface ValidationIssue {
   start: Position;
   end: Position;
   suggestion?: string;
+  /** Optional span in expanded SPL when the issue originated inside an expanded macro. */
+  expandedStart?: Position;
+  expandedEnd?: Position;
 }
 
 export interface ValidationResult {
@@ -28,6 +34,12 @@ export interface ValidationResult {
   infos: ValidationIssue[];
   /** Lexer input after map/markdown preprocessing (matches Python `_lex_spl`). */
   _lexSpl?: string;
+  /** Macro expansion trace and span mappings when macro expansion ran. */
+  macroExpansion?: MacroExpansionResult;
+  /** Pipeline stage-by-stage field lineage graph and root origin traces. */
+  lineage?: FieldLineageGraph;
+  /** Deterministic span-anchored AutoFix edits for the original query. */
+  fixes?: AutoFixEdit[];
 }
 
 export function createValidationResult(spl: string): ValidationResult {

@@ -2,11 +2,8 @@ import type { Pipeline } from "./ast.js";
 import type { Expression, FunctionCall } from "./parser/expressionTypes.js";
 import { addError } from "./models/result.js";
 import type { ValidationResult } from "./models/result.js";
-import {
-  isKnownFunction,
-  validateFunctionArity,
-  validateFunctionContext,
-} from "./registry.js";
+import { DEFAULT_REGISTRY } from "./registry.js";
+import type { Registry } from "./registry.js";
 
 function findFunctionCalls(expr: Expression | null | undefined): FunctionCall[] {
   if (!expr) return [];
@@ -25,8 +22,13 @@ function findFunctionCalls(expr: Expression | null | undefined): FunctionCall[] 
   }
 }
 
-function validateSingleFunction(funcCall: FunctionCall, context: string, result: ValidationResult): void {
-  if (!isKnownFunction(funcCall.name)) {
+function validateSingleFunction(
+  funcCall: FunctionCall,
+  context: string,
+  result: ValidationResult,
+  registry: Registry,
+): void {
+  if (!registry.isKnownFunction(funcCall.name)) {
     addError(
       result,
       "SPL023",
@@ -35,27 +37,31 @@ function validateSingleFunction(funcCall: FunctionCall, context: string, result:
       funcCall.end,
     );
   } else {
-    const arityErr = validateFunctionArity(funcCall.name, funcCall.args.length, context);
+    const arityErr = registry.validateFunctionArity(funcCall.name, funcCall.args.length, context);
     if (arityErr) {
       addError(result, "SPL020", arityErr, funcCall.start, funcCall.end);
     }
-    const ctxErr = validateFunctionContext(funcCall.name, context);
+    const ctxErr = registry.validateFunctionContext(funcCall.name, context);
     if (ctxErr) {
       addError(result, "SPL021", ctxErr, funcCall.start, funcCall.end);
     }
   }
   for (const arg of funcCall.args) {
     if (arg.kind === "FunctionCall") {
-      validateSingleFunction(arg, context, result);
+      validateSingleFunction(arg, context, result, registry);
     }
   }
 }
 
-export function validateFunctions(pipeline: Pipeline, result: ValidationResult): void {
+export function validateFunctions(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   for (const cmd of pipeline.commands) {
-    const cmdName = cmd.name.toLowerCase();
+    const cmdName = registry.canonicalCommandName(cmd.name);
     let context = "eval";
-    if (["stats", "chart", "timechart", "eventstats", "streamstats", "top", "rare"].includes(cmdName)) {
+    if (["stats", "chart", "timechart", "eventstats", "streamstats", "top", "rare", "sistats", "sichart", "sitimechart", "sitop", "sirare", "mstats", "tstats", "geostats"].includes(cmdName)) {
       context = "stats";
     }
 
@@ -63,7 +69,7 @@ export function validateFunctions(pipeline: Pipeline, result: ValidationResult):
       const expr = arg.value;
       if (!expr || typeof expr !== "object" || !("kind" in expr)) continue;
       for (const fc of findFunctionCalls(expr as Expression)) {
-        validateSingleFunction(fc, context, result);
+        validateSingleFunction(fc, context, result, registry);
       }
     }
   }

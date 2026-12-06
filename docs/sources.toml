@@ -19,3 +19,13 @@ quote = '''
 A4：可以升级node版本，18有点旧了，而且我接受打包二进制，这个可以留到后面处理，因为它不影响项目开发
 A5（选定推荐方案）：Phase 0–2 暂留 Python 作只读回归基准（Phase 3 验收后归档）；HTML UI 首版聚焦「单条 SPL 深度工作台（诊断/AutoFix Diff + 宏展开高亮对照 + 交互字段血缘图）」，同步复用给扩展
 '''
+
+[[sources]]
+id = "SRC-003"
+date = "2026-12-05"
+status = "active"
+context = "Owner directive to execute T-02 through T-10 end-to-end, reconcile against authoritative primary Splunk sources via source-mining (using ../reference only as secondary cross-check), and add an embeddable website package API (markmap-style dependency) with richer interactive visualization"
+quote = '''
+从T-02一直工作到T-10，并且，可以参考../reference 但是它本身也是连猜带想的，可以source-mining一下那些官方的或者正确的文件、说明从哪里拿
+额外追加一个需求，我计划这个插件可以工作在网站中（作为网站的某种依赖包直接调用，调用方式类似markmap这种工具吧），并且有更好的可视化
+'''

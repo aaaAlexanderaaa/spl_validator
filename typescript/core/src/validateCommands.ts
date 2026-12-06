@@ -1,7 +1,8 @@
 import type { Command, Pipeline } from "./ast.js";
 import { addError, addWarning } from "./models/result.js";
 import type { ValidationResult } from "./models/result.js";
-import { getCommand } from "./registry.js";
+import { DEFAULT_REGISTRY } from "./registry.js";
+import type { CommandDefJson, Registry } from "./registry.js";
 import { validateSearchTerms } from "./validateSearch.js";
 
 function hasMeaningfulPositionalArgs(cmd: Command): boolean {
@@ -16,8 +17,8 @@ function hasMeaningfulPositionalArgs(cmd: Command): boolean {
   return false;
 }
 
-function validateRequiredArguments(cmd: Command, cmdDef: NonNullable<ReturnType<typeof getCommand>>, result: ValidationResult): void {
-  const cmdName = cmd.name.toLowerCase();
+function validateRequiredArguments(cmd: Command, cmdDef: CommandDefJson, result: ValidationResult): void {
+  const cmdName = cmdDef.name.toLowerCase();
 
   if (cmdName === "fieldformat") {
     if (Object.keys(cmd.options).length) return;
@@ -80,10 +81,15 @@ function validateRequiredArguments(cmd: Command, cmdDef: NonNullable<ReturnType<
   );
 }
 
-export function validateCommands(pipeline: Pipeline, result: ValidationResult, strict: boolean): void {
+export function validateCommands(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  strict: boolean,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   for (let idx = 0; idx < pipeline.commands.length; idx++) {
     const cmd = pipeline.commands[idx]!;
-    const cmdDef = getCommand(cmd.name);
+    const cmdDef = registry.getCommand(cmd.name);
 
     if (!cmdDef) {
       if (strict) {
@@ -101,7 +107,7 @@ export function validateCommands(pipeline: Pipeline, result: ValidationResult, s
     }
 
     validateRequiredArguments(cmd, cmdDef, result);
-    if (cmd.name.toLowerCase() === "search") {
+    if (cmdDef.name.toLowerCase() === "search") {
       validateSearchTerms(cmd, result, idx === 0);
     }
   }

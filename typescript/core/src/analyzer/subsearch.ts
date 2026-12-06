@@ -1,12 +1,14 @@
 import type { Command, Pipeline, Subsearch } from "../ast.js";
 import { addError, addWarning } from "../models/result.js";
 import type { ValidationResult } from "../models/result.js";
-import { isGeneratingCommand } from "../registry.js";
+import { DEFAULT_REGISTRY } from "../registry.js";
+import type { Registry } from "../registry.js";
 
 export function validateSubsearch(
   parentCmd: Command,
   subsearch: Subsearch,
   result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
 ): void {
   if (!subsearch.pipeline || !subsearch.pipeline.commands.length) {
     addError(
@@ -19,11 +21,11 @@ export function validateSubsearch(
     return;
   }
 
-  const parent = parentCmd.name.toLowerCase();
+  const parent = registry.canonicalCommandName(parentCmd.name);
   if (parent === "appendpipe" || parent === "foreach") return;
 
   const firstCmd = subsearch.pipeline.commands[0]!;
-  if (!isGeneratingCommand(firstCmd.name)) {
+  if (!registry.isGeneratingCommand(firstCmd.name)) {
     addError(
       result,
       "SPL021",
@@ -36,7 +38,7 @@ export function validateSubsearch(
 
   const lastCmd = subsearch.pipeline.commands[subsearch.pipeline.commands.length - 1]!;
   const limiting = new Set(["return", "table", "fields", "format", "head"]);
-  if (!limiting.has(lastCmd.name.toLowerCase())) {
+  if (!limiting.has(registry.canonicalCommandName(lastCmd.name))) {
     addWarning(
       result,
       "BEST010",
@@ -48,10 +50,14 @@ export function validateSubsearch(
   }
 }
 
-export function validateAllSubsearches(pipeline: Pipeline, result: ValidationResult): void {
+export function validateAllSubsearches(
+  pipeline: Pipeline,
+  result: ValidationResult,
+  registry: Registry = DEFAULT_REGISTRY,
+): void {
   for (const cmd of pipeline.commands) {
     if (cmd.subsearch) {
-      validateSubsearch(cmd, cmd.subsearch, result);
+      validateSubsearch(cmd, cmd.subsearch, result, registry);
     }
   }
 }

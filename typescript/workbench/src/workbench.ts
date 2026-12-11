@@ -1,72 +1,98 @@
-// Role: Markmap-style SplWorkbench controller with Shadow DOM isolation, Focus+Context pan/zoom lineage canvas, and tab views.
-import { validate, parseMacrosConf } from "@spl-validator/core";
-import type { FieldLineageGraph, ProjectContext, ValidationResult } from "@spl-validator/core";
-import { WORKBENCH_CSS } from "./styles.js";
-import { renderLineageSvg } from "./diagramSvg.js";
-import { renderMacroDiffPanel } from "./macroDiffView.js";
+// Role: Editor-First SPL Studio controller unifying CodeMirror 6 editing, inline lint/hover/macros, companion lineage/filter canvas, and slide-over drawers.
+import { applyFixes, validate, parseMacrosConf, mergeProjectContexts, remapExpandedOffset } from "@spl-validator/core";
+import type { Locale, Position, ProjectContext, ValidationResult } from "@spl-validator/core";
+import { renderFilterTreePanel } from "./filterTreeView.js";
 import { renderDiagnosticsPanel } from "./diagnosticsView.js";
-import { renderContextPanel } from "./contextView.js";
-import { computeConnectedGraph, renderProvenanceBar } from "./provenanceView.js";
+import { emptyPersistedState, loadPersistedState, persistedToConfBundle, savePersistedState } from "./storage.js";
+import type { PersistedWorkbenchState } from "./storage.js";
+import { attachWorkbenchRoot, buildStudioShell, downloadSvgFile } from "./studioShell.js";
+import {
+  applyCanvasFocusHighlight,
+  mountStudioEditor,
+  renderStudioDrawer,
+  renderStudioSpatialCanvas,
+  updateStudioChrome,
+} from "./studioDrawers.js";
+import type { SpatialCanvasHandle } from "./topologyCanvas.js";
+import { renderVerticalTopologySvg } from "./topologySvgExport.js";
+import type { SplCodeEditor } from "./splEditor.js";
+import type { ReferenceLookup } from "./splEditorFeatures.js";
+import type { ReferenceDemoCase } from "./generated/referenceData.js";
 
 export type WorkbenchMode = "workbench" | "visualizer" | "compact";
-export type WorkbenchTab = "lineage" | "diagnostics" | "macros" | "context";
+export type WorkbenchTab = "lineage" | "filters" | "diagnostics" | "macros" | "context" | "conf" | "reference";
+export type ReferenceRendererFn = (
+  container: HTMLElement,
+  options: { locale: Locale; activeCommands: ReadonlySet<string>; initialSubTab?: "demos" | "commands" | "functions" | "grammar"; onLoadDemo: (demo: ReferenceDemoCase) => void },
+) => void;
+
+let globalReferenceRenderer: ReferenceRendererFn | null = null;
+let globalReferenceLookup: ReferenceLookup | null = null;
+let globalDemos: readonly ReferenceDemoCase[] = [];
+
+export function registerReferenceRenderer(fn: ReferenceRendererFn): void {
+  globalReferenceRenderer = fn;
+}
+export function registerReferenceAssets(assets: { renderer: ReferenceRendererFn; lookup: ReferenceLookup; demos: readonly ReferenceDemoCase[] }): void {
+  globalReferenceRenderer = assets.renderer;
+  globalReferenceLookup = assets.lookup;
+  globalDemos = assets.demos;
+}
 
 export interface SplWorkbenchOptions {
   spl?: string;
   mode?: WorkbenchMode;
   initialTab?: WorkbenchTab;
+  locale?: Locale;
   strict?: boolean;
   context?: ProjectContext;
   rawMacrosConf?: string;
   title?: string;
   canvasHeight?: number;
+  studioHeight?: string;
   shadow?: boolean;
+  persistKey?: string | false;
+  referenceRenderer?: ReferenceRendererFn;
+  demos?: readonly ReferenceDemoCase[];
   onChange?: (spl: string, result: ValidationResult) => void;
 }
 
-let sharedSheet: CSSStyleSheet | null = null;
-function getSharedStyleSheet(): CSSStyleSheet | null {
-  if (typeof CSSStyleSheet === "undefined") return null;
-  if (!sharedSheet) {
-    try {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(WORKBENCH_CSS);
-      sharedSheet = sheet;
-    } catch {
-      return null;
-    }
-  }
-  return sharedSheet;
-}
-
-function escHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
 export class SplWorkbench {
-  private host: HTMLElement;
   private root: ShadowRoot | HTMLElement;
   private spl: string;
   private mode: WorkbenchMode;
-  private activeTab: WorkbenchTab;
+  private locale: Locale;
   private strict: boolean;
-  private context: ProjectContext;
+  private baseContext: ProjectContext;
   private rawMacrosConf: string;
-  private title: string;
+  private persisted: PersistedWorkbenchState;
+  private persistKey: string | false;
+  private customTitle?: string;
   private canvasHeight: number;
+  private studioHeight?: string;
+  private referenceRenderer: ReferenceRendererFn | null;
+  private demos: readonly ReferenceDemoCase[];
   private onChange?: (spl: string, result: ValidationResult) => void;
+
+  private editor: SplCodeEditor | null = null;
+  private canvasHandle: SpatialCanvasHandle | null = null;
   private lastResult: ValidationResult;
-  private lastSvg = "";
-  private lastSvgW = 420;
-  private lastSvgH = 120;
-  private focusedField: string | null = null;
-  private panX = 12;
-  private panY = 12;
-  private zoom = 1;
+  private zoomLevel = 1;
+  private ui = {
+    focusedField: null as string | null,
+    highlightedStage: null as number | null,
+    selectedFilterStage: null as number | null,
+    foldAdjacent: true,
+    compactLogicalView: false,
+    showCanvas: true,
+    showFilterSheet: false,
+    showMacroExpanded: false,
+    showTray: false,
+    activeDrawer: null as "env" | "ref" | null,
+    envSubTab: "fields" as "fields" | "conf",
+  };
+  private expandedGroups = new Set<string>();
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private destroyed = false;
 
   static create(target: string | HTMLElement, options?: SplWorkbenchOptions): SplWorkbench {
@@ -76,396 +102,398 @@ export class SplWorkbench {
   }
 
   constructor(host: HTMLElement, options?: SplWorkbenchOptions) {
-    this.host = host;
     this.spl = options?.spl ?? "";
     this.mode = options?.mode ?? "workbench";
-    this.activeTab = options?.initialTab ?? "lineage";
+    this.locale = options?.locale ?? "zh-CN";
     this.strict = options?.strict ?? true;
     this.rawMacrosConf = options?.rawMacrosConf ?? "";
-    this.context = options?.context ?? (this.rawMacrosConf ? { macros: parseMacrosConf(this.rawMacrosConf) } : {});
-    this.title = options?.title ?? "SPL Workbench";
-    this.canvasHeight = options?.canvasHeight ?? (this.mode === "compact" ? 260 : 360);
+    this.baseContext = options?.context ?? (this.rawMacrosConf ? { macros: parseMacrosConf(this.rawMacrosConf) } : {});
+    this.persistKey =
+      options?.persistKey === false
+        ? false
+        : options?.persistKey ?? (this.mode === "workbench" ? "spl_validator_workbench_env_v2" : false);
+    this.persisted = this.persistKey ? loadPersistedState(this.persistKey) : emptyPersistedState();
+    this.customTitle = options?.title;
+    this.canvasHeight = options?.canvasHeight ?? (this.mode === "compact" ? 260 : 520);
+    this.studioHeight = options?.studioHeight;
+    this.referenceRenderer = options?.referenceRenderer ?? globalReferenceRenderer;
+    this.demos = options?.demos ?? globalDemos;
     this.onChange = options?.onChange;
 
-    if (options?.shadow !== false && typeof host.attachShadow === "function") {
-      const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open", delegatesFocus: true });
-      const sheet = getSharedStyleSheet();
-      if (sheet && "adoptedStyleSheets" in shadow) {
-        shadow.adoptedStyleSheets = [sheet];
-      } else if (!shadow.querySelector("style[data-spl-wb]")) {
-        const st = document.createElement("style");
-        st.dataset.splWb = "1";
-        st.textContent = WORKBENCH_CSS;
-        shadow.appendChild(st);
-      }
-      this.root = shadow;
-    } else {
-      this.root = host;
-    }
-
-    this.lastResult = validate(this.spl, { strict: this.strict, context: this.context });
+    this.root = attachWorkbenchRoot(host, options?.shadow !== false);
+    this.lastResult = this.runValidate();
     this.renderShell();
     this.updateAnalysis(false);
+    this.scheduleFit();
+    if (typeof window !== "undefined") {
+      this.keydownHandler = (e: KeyboardEvent) => { if (e.key === "Escape") this.handleEscape(); };
+      window.addEventListener("keydown", this.keydownHandler);
+    }
+  }
+
+  private handleEscape(): void {
+    if (this.ui.activeDrawer) { this.ui.activeDrawer = null; this.renderDrawer(); }
+    else if (this.ui.showFilterSheet) { this.ui.showFilterSheet = false; this.syncFilterSheet(); }
+    else if (this.ui.focusedField) this.focusField(null);
+  }
+
+  private scheduleFit(): void {
     this.fit();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => !this.destroyed && this.canvasHandle?.redrawEdges());
+  }
+
+  private buildEffectiveContext(): ProjectContext {
+    const confBundle = persistedToConfBundle(this.persisted, this.rawMacrosConf);
+    const persistedCtx: ProjectContext = {
+      confLayers: confBundle,
+      ...(this.persisted.indexCatalog.length ? { indexCatalog: this.persisted.indexCatalog } : {}),
+      ...(Object.keys(this.persisted.lookups).length ? { lookups: this.persisted.lookups } : {}),
+    };
+    return mergeProjectContexts(this.baseContext, persistedCtx);
+  }
+
+  private runValidate(): ValidationResult {
+    return validate(this.spl, { strict: this.strict, context: this.buildEffectiveContext() });
   }
 
   setSpl(spl: string): void {
     this.spl = spl;
-    const editor = this.root.querySelector<HTMLTextAreaElement>('[data-role="spl-input"]');
-    if (editor && editor.value !== spl) editor.value = spl;
-    this.focusedField = null;
+    this.ui.showMacroExpanded = false;
+    this.ui.focusedField = null;
+    this.ui.highlightedStage = null;
+    this.ui.selectedFilterStage = null;
+    this.expandedGroups.clear();
+    if (this.editor) {
+      this.editor.setReadOnly(false);
+      this.editor.setValue(spl);
+    }
+    this.syncMacroViewTabs();
     this.updateAnalysis(true);
-    this.fit();
+    const vp = this.root.querySelector<HTMLElement>('[data-role="viewport"]');
+    if (vp) { vp.scrollTop = 0; vp.scrollLeft = 0; }
+    this.scheduleFit();
+  }
+
+  loadDemo(demo: ReferenceDemoCase): void {
+    this.rawMacrosConf = demo.macrosConf || "";
+    this.baseContext = {
+      ...(demo.macrosConf ? { macros: parseMacrosConf(demo.macrosConf, "demo:macros.conf") } : {}),
+      ...(demo.indexCatalog?.length ? { indexCatalog: demo.indexCatalog } : {}),
+    };
+    this.ui.activeDrawer = null;
+    this.ui.showFilterSheet = false;
+    this.renderDrawer();
+    this.syncFilterSheet();
+    this.setSpl(demo.spl);
   }
 
   setContext(context: ProjectContext, rawMacrosConf?: string): void {
-    this.context = context;
+    this.baseContext = context;
     if (rawMacrosConf !== undefined) this.rawMacrosConf = rawMacrosConf;
     this.updateAnalysis(true);
   }
-
-  setMode(mode: WorkbenchMode): void {
-    this.mode = mode;
-    this.renderShell();
-    this.updateAnalysis(false);
-    this.fit();
-  }
-
-  focusField(fieldName: string | null): void {
-    this.focusedField = fieldName;
-    this.applyFocusHighlight();
-  }
-
-  getAnalysis(): ValidationResult {
-    return this.lastResult;
-  }
-
+  setMode(mode: WorkbenchMode): void { this.mode = mode; this.renderShell(); this.updateAnalysis(false); this.scheduleFit(); }
+  setLocale(locale: Locale): void { this.locale = locale; this.renderShell(); this.updateAnalysis(false); this.scheduleFit(); }
+  focusField(fieldName: string | null): void { this.ui.focusedField = fieldName; this.applyFocusHighlight(); }
+  getAnalysis(): ValidationResult { return this.lastResult; }
   exportSvg(): string {
-    return this.lastSvg;
+    return renderVerticalTopologySvg(this.lastResult, {
+      locale: this.locale,
+      foldAdjacent: this.ui.foldAdjacent,
+      expandedGroupIds: this.expandedGroups,
+    }).svg;
   }
 
   fit(): void {
-    const vp = this.root.querySelector<HTMLElement>('[data-role="viewport"]');
-    if (!vp) return;
-    const vw = vp.clientWidth || 720;
-    const vh = vp.clientHeight || this.canvasHeight;
-    const sx = (vw - 24) / Math.max(1, this.lastSvgW);
-    const sy = (vh - 24) / Math.max(1, this.lastSvgH);
-    this.zoom = Math.max(0.35, Math.min(1.15, Math.min(sx, sy)));
-    this.panX = Math.max(12, (vw - this.lastSvgW * this.zoom) / 2);
-    this.panY = Math.max(12, (vh - this.lastSvgH * this.zoom) / 2);
+    this.zoomLevel = 1;
     this.applyTransform();
   }
 
   destroy(): void {
     this.destroyed = true;
-    const shell = this.root.querySelector(".wb-shell");
-    shell?.remove();
+    if (typeof window !== "undefined" && this.keydownHandler) {
+      window.removeEventListener("keydown", this.keydownHandler);
+      this.keydownHandler = null;
+    }
+    this.canvasHandle?.destroy();
+    this.canvasHandle = null;
+    this.editor?.destroy();
+    this.editor = null;
+    this.root.querySelector(".wb-shell")?.remove();
   }
 
   private renderShell(): void {
-    const existing = this.root.querySelector(".wb-shell");
-    existing?.remove();
-
-    const showEditor = this.mode !== "visualizer";
-    const tabs: Array<{ id: WorkbenchTab; label: string }> =
-      this.mode === "visualizer"
-        ? [
-            { id: "lineage", label: "Pipeline & Lineage" },
-            { id: "macros", label: "Macros" },
-            { id: "diagnostics", label: "Diagnostics" },
-          ]
-        : [
-            { id: "lineage", label: "Lineage" },
-            { id: "diagnostics", label: "Diagnostics & Fix" },
-            { id: "macros", label: "Macros" },
-            { id: "context", label: "Context" },
-          ];
-
-    if (!tabs.some((t) => t.id === this.activeTab)) this.activeTab = "lineage";
-
-    const shell = document.createElement("section");
-    shell.className = "wb-shell";
-    shell.dataset.mode = this.mode;
-    shell.style.setProperty("--spl-canvas-height", `${this.canvasHeight}px`);
-    shell.setAttribute("aria-label", this.title);
-
-    shell.innerHTML =
-      `<header class="wb-header">` +
-      `<div class="wb-brand"><h2 class="wb-title">${escHtml(this.title)}</h2><span class="wb-status-pill" data-role="status" data-state="valid">Valid</span></div>` +
-      `<div class="wb-controls">` +
-      `<div class="wb-tabs" role="tablist" aria-label="Workbench views">` +
-      tabs
-        .map(
-          (t) =>
-            `<button type="button" class="wb-tab" role="tab" data-tab="${t.id}" aria-selected="${t.id === this.activeTab}">${t.label}</button>`,
-        )
-        .join("") +
-      `</div>` +
-      `<button type="button" class="wb-btn" data-action="toggle-strict" aria-pressed="${this.strict}">Strict</button>` +
-      `</div>` +
-      `</header>` +
-      (showEditor
-        ? `<div class="wb-editor-wrap">` +
-          `<div class="wb-editor-bar"><span class="wb-label">SPL Query</span><span class="wb-pos" data-role="stage-meta">0 stages</span></div>` +
-          `<textarea class="wb-textarea" data-role="spl-input" spellcheck="false" aria-label="SPL query input" placeholder="index=web | eval duration_s=round(duration_ms/1000,2) | stats avg(duration_s) BY host">${escHtml(this.spl)}</textarea>` +
-          `</div>`
-        : "") +
-      `<div class="wb-body">` +
-      `<div class="wb-panel" data-panel="lineage" ${this.activeTab === "lineage" ? "" : "hidden"}>` +
-      `<div class="wb-canvas-bar">` +
-      `<div class="wb-legend">` +
-      `<span><i class="wb-dot" style="background:#3e63dd"></i>Generating</span>` +
-      `<span><i class="wb-dot" style="background:#0f766e"></i>Streaming</span>` +
-      `<span><i class="wb-dot" style="background:#b45309"></i>Transforming (drops)</span>` +
-      `<span><i class="wb-dot" style="background:#6d28d9"></i>Orchestrating</span>` +
-      `</div>` +
-      `<div class="wb-controls">` +
-      `<button type="button" class="wb-btn" data-action="zoom-out" aria-label="Zoom out">−</button>` +
-      `<button type="button" class="wb-btn" data-action="fit">Fit</button>` +
-      `<button type="button" class="wb-btn" data-action="zoom-in" aria-label="Zoom in">+</button>` +
-      `<button type="button" class="wb-btn" data-action="export-svg">Export SVG</button>` +
-      `</div>` +
-      `</div>` +
-      `<div class="wb-canvas-viewport" data-role="viewport"><div class="wb-canvas-stage" data-role="stage"></div></div>` +
-      `<div class="wb-provenance" data-role="provenance"></div>` +
-      `</div>` +
-      `<div class="wb-panel" data-panel="diagnostics" ${this.activeTab === "diagnostics" ? "" : "hidden"}></div>` +
-      `<div class="wb-panel" data-panel="macros" ${this.activeTab === "macros" ? "" : "hidden"}></div>` +
-      `<div class="wb-panel" data-panel="context" ${this.activeTab === "context" ? "" : "hidden"}></div>` +
-      `</div>`;
+    this.editor?.destroy();
+    this.editor = null;
+    this.root.querySelector(".wb-shell")?.remove();
+    const shell = buildStudioShell(
+      {
+        title: this.customTitle ?? "SPL Studio",
+        mode: this.mode,
+        locale: this.locale,
+        strict: this.strict,
+        foldAdjacent: this.ui.foldAdjacent,
+        compactLogicalView: this.ui.compactLogicalView,
+        showCanvas: this.ui.showCanvas,
+        studioHeight: this.studioHeight,
+        canvasHeight: this.canvasHeight,
+        demos: this.demos,
+        hasReference: Boolean(this.referenceRenderer),
+      },
+      {
+        onSelectDemo: (d) => this.loadDemo(d),
+        onToggleLocale: () => this.setLocale(this.locale === "zh-CN" ? "en" : "zh-CN"),
+        onToggleStrict: () => {
+          this.strict = !this.strict;
+          this.root.querySelector('[data-action="toggle-strict"]')?.setAttribute("aria-pressed", String(this.strict));
+          this.updateAnalysis(true);
+        },
+        onToggleCanvas: () => {
+          this.ui.showCanvas = !this.ui.showCanvas;
+          this.root.querySelector('[data-role="split"]')?.classList.toggle("is-canvas-hidden", !this.ui.showCanvas);
+          const btn = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-canvas"]');
+          if (btn) {
+            btn.setAttribute("aria-pressed", String(this.ui.showCanvas));
+            btn.textContent = this.locale === "zh-CN" ? (this.ui.showCanvas ? "隐藏画布" : "显示画布") : this.ui.showCanvas ? "Hide Graph" : "Show Graph";
+          }
+          if (this.ui.showCanvas) this.fit();
+        },
+        onToggleTray: () => {
+          this.ui.showTray = !this.ui.showTray;
+          this.syncTrayVisibility();
+        },
+        onToggleMacroPreview: (expanded) => {
+          this.ui.showMacroExpanded = expanded;
+          this.syncMacroViewTabs();
+          if (this.editor) {
+            this.editor.setReadOnly(expanded);
+            this.editor.setValue(expanded ? this.lastResult.macroExpansion?.expandedSpl ?? this.spl : this.spl);
+            if (!expanded) this.editor.refreshLint();
+          }
+        },
+        onOpenDrawer: (d) => {
+          this.ui.activeDrawer = d;
+          this.renderDrawer();
+        },
+        onToggleFold: () => {
+          this.ui.foldAdjacent = !this.ui.foldAdjacent;
+          this.root.querySelector('[data-action="toggle-fold"]')?.setAttribute("aria-pressed", String(this.ui.foldAdjacent));
+          this.renderSvgDiagram();
+        },
+        onToggleCompact: () => {},
+        onToggleFilterSheet: (open) => {
+          if (open) this.ui.selectedFilterStage = null;
+          this.ui.showFilterSheet = open;
+          this.syncFilterSheet();
+          if (open) this.renderFilterPanel();
+        },
+        onPanDelta: () => {},
+        onZoomFactor: (factor) => { this.zoomLevel = Math.max(0.75, Math.min(1.4, this.zoomLevel * factor)); this.applyTransform(); },
+        onFit: () => this.fit(),
+        onExportSvg: () => downloadSvgFile(this.exportSvg()),
+        onApplyAllFixes: () => { const fixes = this.lastResult.fixes ?? []; if (fixes.length) this.setSpl(applyFixes(this.spl, fixes).fixedSpl); },
+        onEscape: () => this.handleEscape(),
+      },
+    );
 
     this.root.appendChild(shell);
-    this.wireShellEvents(shell);
+    this.editor = mountStudioEditor({
+      shell,
+      root: this.root,
+      initialValue: this.spl,
+      getLocale: () => this.locale,
+      getResult: () => this.lastResult,
+      getMacros: () => this.buildEffectiveContext().macros ?? {},
+      getIndexCatalog: () => this.buildEffectiveContext().indexCatalog ?? [],
+      getReferenceLookup: () => globalReferenceLookup,
+      onApplyFixedSpl: (fixed) => this.setSpl(fixed),
+      onOpenConfMacros: () => {
+        this.ui.envSubTab = "conf";
+        this.ui.activeDrawer = "env";
+        this.renderDrawer();
+      },
+      onChange: (nextSpl) => {
+        if (this.ui.showMacroExpanded) return;
+        this.spl = nextSpl;
+        this.ui.focusedField = null;
+        this.updateAnalysis(true);
+      },
+      onCursorLine: (lineNum) => this.syncCursorToStage(lineNum),
+    });
   }
 
-  private wireShellEvents(shell: HTMLElement): void {
-    // Tab switching + keyboard Left/Right navigation
-    const tabButtons = Array.from(shell.querySelectorAll<HTMLButtonElement>(".wb-tab"));
-    const switchTab = (tab: WorkbenchTab) => {
-      this.activeTab = tab;
-      tabButtons.forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
-      shell.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => {
-        p.hidden = p.dataset.panel !== tab;
+  private syncCursorToStage(lineNum: number): void {
+    const rows = this.canvasHandle?.graph.rows;
+    if (!rows?.length) return;
+    const hit = rows.find((r) => lineNum === r.origLine) ??
+      rows.find((r) => {
+        const cmd = this.lastResult.ast?.commands[r.primaryStageIndex];
+        return cmd && lineNum >= cmd.start.line && lineNum <= cmd.end.line;
       });
-      if (tab === "lineage") this.fit();
-    };
-    tabButtons.forEach((btn, idx) => {
-      btn.addEventListener("click", () => switchTab(btn.dataset.tab as WorkbenchTab));
-      btn.addEventListener("keydown", (e) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          e.preventDefault();
-          const next = tabButtons[(idx + (e.key === "ArrowRight" ? 1 : -1) + tabButtons.length) % tabButtons.length]!;
-          next.focus();
-          switchTab(next.dataset.tab as WorkbenchTab);
-        }
-      });
-    });
-
-    // Strict mode toggle
-    const strictBtn = shell.querySelector<HTMLButtonElement>('[data-action="toggle-strict"]');
-    strictBtn?.addEventListener("click", () => {
-      this.strict = !this.strict;
-      strictBtn.setAttribute("aria-pressed", String(this.strict));
-      this.updateAnalysis(true);
-    });
-
-    // Live debounced SPL editor
-    const editor = shell.querySelector<HTMLTextAreaElement>('[data-role="spl-input"]');
-    let timer: number | undefined;
-    editor?.addEventListener("input", () => {
-      this.spl = editor.value;
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        this.focusedField = null;
-        this.updateAnalysis(true);
-      }, 120);
-    });
-
-    // Pan & zoom controls on SVG viewport
-    const vp = shell.querySelector<HTMLElement>('[data-role="viewport"]');
-    if (vp) {
-      let dragging = false;
-      let startX = 0;
-      let startY = 0;
-      vp.addEventListener("pointerdown", (e) => {
-        if ((e.target as Element)?.closest(".spl-node")) return;
-        dragging = true;
-        startX = e.clientX - this.panX;
-        startY = e.clientY - this.panY;
-        vp.setPointerCapture(e.pointerId);
-      });
-      vp.addEventListener("pointermove", (e) => {
-        if (!dragging) return;
-        this.panX = e.clientX - startX;
-        this.panY = e.clientY - startY;
-        this.applyTransform();
-      });
-      vp.addEventListener("pointerup", () => {
-        dragging = false;
-      });
-      vp.addEventListener(
-        "wheel",
-        (e) => {
-          if (!e.ctrlKey && !e.metaKey) return;
-          e.preventDefault();
-          const factor = e.deltaY < 0 ? 1.12 : 0.89;
-          this.zoom = Math.max(0.3, Math.min(2.2, this.zoom * factor));
-          this.applyTransform();
-        },
-        { passive: false },
-      );
-      vp.addEventListener("keydown", (e) => {
-        if (e.key === "Escape" && this.focusedField) {
-          this.focusField(null);
-        }
-      });
+    const idx = hit ? hit.primaryStageIndex : -1;
+    if (idx !== -1 && idx !== this.ui.highlightedStage) {
+      this.ui.highlightedStage = idx;
+      this.canvasHandle?.updateHighlightStage(idx);
     }
+  }
 
-    shell.querySelector('[data-action="fit"]')?.addEventListener("click", () => this.fit());
-    shell.querySelector('[data-action="zoom-in"]')?.addEventListener("click", () => {
-      this.zoom = Math.min(2.2, this.zoom * 1.18);
-      this.applyTransform();
-    });
-    shell.querySelector('[data-action="zoom-out"]')?.addEventListener("click", () => {
-      this.zoom = Math.max(0.3, this.zoom / 1.18);
-      this.applyTransform();
-    });
-    shell.querySelector('[data-action="export-svg"]')?.addEventListener("click", () => {
-      if (!this.lastSvg || typeof Blob === "undefined") return;
-      const blob = new Blob([this.lastSvg], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "spl-lineage.svg";
-      a.click();
-      URL.revokeObjectURL(url);
-    });
+  private syncMacroViewTabs(): void {
+    const wrap = this.root.querySelector<HTMLElement>('[data-role="macro-switch"]');
+    if (!wrap) return;
+    wrap.hidden = !this.lastResult.macroExpansion?.didExpand;
+    wrap.querySelector('[data-mac-view="orig"]')?.setAttribute("aria-selected", String(!this.ui.showMacroExpanded));
+    wrap.querySelector('[data-mac-view="exp"]')?.setAttribute("aria-selected", String(this.ui.showMacroExpanded));
+  }
+
+  private syncTrayVisibility(): void {
+    const tray = this.root.querySelector<HTMLElement>('[data-role="diag-tray"]');
+    const btn = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-tray"]');
+    if (tray) tray.hidden = !this.ui.showTray;
+    if (btn) btn.textContent = this.locale === "zh-CN" ? (this.ui.showTray ? "收起问题 ▾" : "问题面板 ▴") : this.ui.showTray ? "Hide ▾" : "Problems ▴";
+  }
+
+  private syncFilterSheet(): void {
+    const sheet = this.root.querySelector<HTMLElement>('[data-role="filter-sheet"]');
+    if (sheet) sheet.hidden = !this.ui.showFilterSheet;
   }
 
   private applyTransform(): void {
     const stage = this.root.querySelector<HTMLElement>('[data-role="stage"]');
     if (stage) {
-      stage.style.transform = `translate(${this.panX.toFixed(1)}px, ${this.panY.toFixed(1)}px) scale(${this.zoom.toFixed(3)})`;
+      stage.style.transform = this.zoomLevel === 1 ? "" : `scale(${this.zoomLevel.toFixed(3)})`;
     }
+    const label = this.root.querySelector<HTMLElement>('[data-role="zoom-label"]');
+    if (label) label.textContent = `${Math.round(this.zoomLevel * 100)}%`;
+    this.canvasHandle?.redrawEdges();
+  }
+
+  private highlightTarget(start: Position, end: Position, stageIndex: number): void {
+    this.ui.highlightedStage = stageIndex >= 0 ? stageIndex : null;
+    if (this.ui.showMacroExpanded) {
+      this.ui.showMacroExpanded = false;
+      this.syncMacroViewTabs();
+      this.editor?.setReadOnly(false);
+      this.editor?.setValue(this.spl);
+    }
+    if (start.offset >= 0) this.editor?.selectSpan(start.offset, end.offset);
+    this.canvasHandle?.updateHighlightStage(this.ui.highlightedStage);
+  }
+
+  private renderSvgDiagram(): void {
+    this.canvasHandle?.destroy();
+    this.canvasHandle = renderStudioSpatialCanvas({
+      root: this.root,
+      result: this.lastResult,
+      locale: this.locale,
+      foldAdjacent: this.ui.foldAdjacent,
+      expandedGroups: this.expandedGroups,
+      highlightedStage: this.ui.highlightedStage,
+      focusedField: this.ui.focusedField,
+      onSelectSpan: (s, e, idx) => {
+        this.ui.highlightedStage = idx;
+        if (this.ui.showMacroExpanded) { this.ui.showMacroExpanded = false; this.syncMacroViewTabs(); this.editor?.setReadOnly(false); this.editor?.setValue(this.spl); }
+        this.editor?.selectSpan(s, e);
+        this.canvasHandle?.updateHighlightStage(idx);
+      },
+      onToggleField: (field) => this.focusField(field),
+      onToggleFoldGroup: (gid) => {
+        if (this.expandedGroups.has(gid)) this.expandedGroups.delete(gid);
+        else this.expandedGroups.add(gid);
+        this.renderSvgDiagram();
+      },
+      onOpenDiagStage: (idx) => {
+        this.ui.highlightedStage = idx;
+        this.ui.showTray = true;
+        this.syncTrayVisibility();
+        const cmd = this.lastResult.ast?.commands[idx];
+        if (cmd) {
+          const exp = this.lastResult.macroExpansion;
+          const s = exp?.didExpand ? remapExpandedOffset(exp.spanMap, exp.originalSpl, cmd.start.offset, false).offset : cmd.start.offset;
+          const e = exp?.didExpand ? remapExpandedOffset(exp.spanMap, exp.originalSpl, cmd.end.offset, true).offset : cmd.end.offset;
+          this.editor?.selectSpan(s, e);
+        }
+        this.canvasHandle?.updateHighlightStage(idx);
+      },
+      onOpenFilterStage: (idx) => {
+        this.ui.selectedFilterStage = idx < 0 ? null : idx;
+        this.ui.highlightedStage = idx < 0 ? null : idx;
+        this.ui.showFilterSheet = true;
+        this.syncFilterSheet();
+        this.renderFilterPanel();
+      },
+    });
+    this.applyFocusHighlight();
+  }
+
+  private renderFilterPanel(): void {
+    const el = this.root.querySelector<HTMLElement>('[data-role="filter-body"]');
+    if (!el) return;
+    renderFilterTreePanel(el, this.lastResult.filterStages, {
+      locale: this.locale,
+      selectedStageIndex: this.ui.selectedFilterStage,
+      onSelectStage: (idx) => {
+        this.ui.selectedFilterStage = idx;
+        this.ui.highlightedStage = idx;
+        this.renderFilterPanel();
+        this.renderSvgDiagram();
+      },
+      onSelectSpan: (s, e, stageIdx) => this.highlightTarget(s, e, stageIdx),
+    });
+  }
+
+  private renderDrawer(): void {
+    renderStudioDrawer({
+      root: this.root, locale: this.locale, activeDrawer: this.ui.activeDrawer, envSubTab: this.ui.envSubTab,
+      persisted: this.persisted, rawMacrosConf: this.rawMacrosConf, lastResult: this.lastResult,
+      referenceRenderer: this.referenceRenderer,
+      onSwitchEnvTab: (tab) => { this.ui.envSubTab = tab; this.renderDrawer(); },
+      onUpdatePersisted: (next) => this.updatePersisted(next),
+      onLoadDemo: (demo) => this.loadDemo(demo),
+    });
+  }
+
+  private updatePersisted(next: PersistedWorkbenchState): void {
+    this.persisted = next;
+    if (this.persistKey) savePersistedState(next, this.persistKey);
+    this.updateAnalysis(true);
+    if (this.ui.activeDrawer === "env") this.renderDrawer();
   }
 
   private updateAnalysis(notify: boolean): void {
     if (this.destroyed) return;
-    const res = validate(this.spl, { strict: this.strict, context: this.context });
+    const res = this.runValidate();
     this.lastResult = res;
+    updateStudioChrome(this.root, res, this.locale, () => {
+      this.ui.showTray = !this.ui.showTray;
+      this.syncTrayVisibility();
+    });
+    this.syncMacroViewTabs();
+    this.syncTrayVisibility();
+    if (!this.ui.showMacroExpanded) this.editor?.refreshLint();
 
-    // Header status pill
-    const pill = this.root.querySelector<HTMLElement>('[data-role="status"]');
-    if (pill) {
-      if (!res.is_valid) {
-        pill.dataset.state = "invalid";
-        pill.textContent = `${res.errors.length} error${res.errors.length === 1 ? "" : "s"} · ${res.warnings.length} warn`;
-      } else if (res.warnings.length) {
-        pill.dataset.state = "warn";
-        pill.textContent = `Valid · ${res.warnings.length} warn`;
-      } else {
-        pill.dataset.state = "valid";
-        pill.textContent = "Valid";
-      }
-    }
+    this.renderSvgDiagram();
+    if (this.ui.showFilterSheet) this.renderFilterPanel();
 
-    const stageMeta = this.root.querySelector<HTMLElement>('[data-role="stage-meta"]');
-    if (stageMeta) {
-      const sCount = res.lineage?.stages.length ?? 0;
-      const fCount = res.lineage?.finalFields.length ?? 0;
-      const mCount = res.macroExpansion?.expansions.length ?? 0;
-      stageMeta.textContent = `${sCount} stage${sCount === 1 ? "" : "s"} · ${fCount} output field${fCount === 1 ? "" : "s"}${mCount ? ` · ${mCount} macro${mCount === 1 ? "" : "s"}` : ""}`;
-    }
-
-    // 1. Render SVG diagram
-    const stageEl = this.root.querySelector<HTMLElement>('[data-role="stage"]');
-    if (stageEl) {
-      const rendered = res.lineage
-        ? renderLineageSvg(res.lineage)
-        : {
-            svg: `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="120" viewBox="0 0 440 120"><text x="220" y="64" text-anchor="middle" fill="#b91c1c" font-family="-apple-system,sans-serif" font-size="13">${escHtml(res.errors[0]?.message ?? "Enter an SPL query to visualize")}</text></svg>`,
-            width: 440,
-            height: 120,
-            lineage: null,
-          };
-      this.lastSvg = rendered.svg;
-      this.lastSvgW = rendered.width;
-      this.lastSvgH = rendered.height;
-      stageEl.innerHTML = rendered.svg;
-
-      stageEl.querySelectorAll<SVGElement>(".spl-node").forEach((nodeEl) => {
-        const field = nodeEl.dataset.field ?? null;
-        const activate = () => this.focusField(this.focusedField === field ? null : field);
-        nodeEl.addEventListener("click", (e) => {
-          e.stopPropagation();
-          activate();
-        });
-        nodeEl.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            activate();
-          }
-        });
+    const trayEl = this.root.querySelector<HTMLElement>('[data-role="diag-tray"]');
+    if (trayEl) {
+      renderDiagnosticsPanel(trayEl, this.spl, res, {
+        locale: this.locale,
+        onApplyFix: (fixed) => this.setSpl(fixed),
+        onSelectTarget: (t) => this.highlightTarget(t.start, t.end, t.stageIndex),
       });
     }
-
-    this.renderProvenance();
-    this.applyFocusHighlight();
-
-    // 2. Render Diagnostics + AutoFix panel
-    const diagEl = this.root.querySelector<HTMLElement>('[data-panel="diagnostics"]');
-    if (diagEl) {
-      renderDiagnosticsPanel(diagEl, this.spl, res, (fixedSpl) => this.setSpl(fixedSpl));
-    }
-
-    // 3. Render Macro Side-by-Side panel
-    const macEl = this.root.querySelector<HTMLElement>('[data-panel="macros"]');
-    if (macEl) {
-      renderMacroDiffPanel(macEl, res.macroExpansion);
-    }
-
-    // 4. Render Local Context panel
-    const ctxEl = this.root.querySelector<HTMLElement>('[data-panel="context"]');
-    if (ctxEl) {
-      renderContextPanel(ctxEl, this.context, this.rawMacrosConf, (nextCtx, nextRaw) => {
-        this.setContext(nextCtx, nextRaw);
-      });
-    }
-
     if (notify && this.onChange) this.onChange(this.spl, res);
   }
 
-  private renderProvenance(): void {
-    const bar = this.root.querySelector<HTMLElement>('[data-role="provenance"]');
-    if (bar) renderProvenanceBar(bar, this.lastResult.lineage, this.focusedField, (f) => this.focusField(f));
-  }
-
   private applyFocusHighlight(): void {
-    const vp = this.root.querySelector<HTMLElement>('[data-role="viewport"]');
-    const lineage = this.lastResult.lineage;
-    if (!vp) return;
-
-    this.renderProvenance();
-
-    if (!this.focusedField || !lineage) {
-      vp.classList.remove("has-focus");
-      vp.querySelectorAll(".is-focused").forEach((el) => el.classList.remove("is-focused"));
-      return;
-    }
-
-    const seedIds = lineage.nodes.filter((n) => n.field === this.focusedField).map((n) => n.id);
-    const { nodes, edges } = computeConnectedGraph(lineage, seedIds);
-
-    vp.classList.add("has-focus");
-    vp.querySelectorAll<SVGElement>(".spl-node").forEach((el) => {
-      const id = el.dataset.nodeId ?? "";
-      const f = el.dataset.field ?? "";
-      el.classList.toggle("is-focused", nodes.has(id) || f === this.focusedField);
-    });
-    vp.querySelectorAll<SVGElement>(".spl-edge").forEach((el) => {
-      const id = el.dataset.edgeId ?? "";
-      el.classList.toggle("is-focused", edges.has(id));
-    });
+    applyCanvasFocusHighlight(
+      this.root,
+      this.lastResult.lineage,
+      this.ui.focusedField,
+      this.locale,
+      (f) => this.focusField(f),
+      this.canvasHandle,
+      this.canvasHandle?.graph.lineageIndex,
+    );
   }
 }

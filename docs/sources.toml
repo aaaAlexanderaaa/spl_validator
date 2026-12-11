@@ -29,3 +29,34 @@ quote = '''
 从T-02一直工作到T-10，并且，可以参考../reference 但是它本身也是连猜带想的，可以source-mining一下那些官方的或者正确的文件、说明从哪里拿
 额外追加一个需求，我计划这个插件可以工作在网站中（作为网站的某种依赖包直接调用，调用方式类似markmap这种工具吧），并且有更好的可视化
 '''
+
+[[sources]]
+id = "SRC-004"
+date = "2026-12-05"
+status = "active"
+context = "Owner V2 feature requirements: Chinese-first workbench, macro & index-field import/storage/editing via Splunk discovery queries, boolean filter-tree visualization, smart eval collapsing, inline graph diagnostics, code-free plain-language root-cause diagnostics for 10+ issues, official default+local .conf overrides, performance optimization suggestions, Reference-style CheatSheet with complex security demos, Dashboard query builder, and expanded public open-source SPL test corpora"
+quote = '''
+新功能：
+支持导入宏的定义，支持中文，默认中文，支持存导入/存储/编辑index的字段定义(字段定义/上下文由你提供必要的query，用户在运行后直接粘贴结果进来。)
+可视化：filter也支持可视化，不是单纯的where，而是语句解析，把and/or什么都识别出来，有一个树状的展示，显示什么东西被过滤掉了；连续eval或者非依赖性的eval（比如 eval | where 但是没用到上一个eval 的字段 | eval），可以合并展示，不然太长了（支持合并展示吧）；支持直接在可视化中高亮显示诊断
+支持类似reference 模块的CheatSheet，演示时考虑复杂query，比如splunk security中的样子；支持dashboard语句构建
+支持调整用于判定语句中的conf配置，最好直接是一个所谓的default conf+一个overwrite，形式直接采用官方配置文件
+支持query优化建议，包括但不限于性能和效率
+支持点击展示诊断的位置，考虑复杂query可能会有十几个诊断结果，需要优化这个显示方式
+不再显示具体的编号细节，直接显示类型、问题、建议这种的，读者看了也看不懂
+新要求：
+再找一些开源/公开 splunk query，用作做调试/debug/测试验证，支持宏之后，可以继续用splunk security的宏做验证
+'''
+
+[[sources]]
+id = "SRC-005"
+date = "2026-12-05"
+status = "active"
+context = "Owner problem-framing confirmations: default adjacent stage folding + toggleable compact logical view for independent evals; separate multi-panel Dashboard Studio visual builder as standalone later milestone; root-cause grouped diagnostics with 3-way sync; migrate Reference/CheatSheet directly into spl_validator accurately grounded in official Splunk 10.0 sources and execute Phases 1-4 continuously"
+quote = '''
+A1: (Recommended) 默认折叠相邻同类阶段并保留 where 过滤屏障，同时提供「紧凑逻辑视图」开关折叠无依赖 eval
+A2: 做成独立的多面板 Dashboard Studio 可视化画布与输入联动编辑器（另立阶段）
+A3: (Recommended) 根因聚合（把缺宏/缺字段连带告警折叠到根因下）+ 独立问题导航栏，点击同步高亮源码行与图节点，彻底隐藏内部编号
+A4: 我选1，但是reference是历史项目了，我计划直接把它拆出来做到本项目里，并且要做对做好
+执行节奏: 锁定方案并连续推进第一批至第四批，完成后统一验收（M-11 多面板 Dashboard 编辑器先立项留接口）
+'''

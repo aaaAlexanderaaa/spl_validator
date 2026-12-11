@@ -3,6 +3,9 @@ import type { Position } from "../tokens.js";
 import type { MacroExpansionResult } from "../macros/expander.js";
 import type { FieldLineageGraph } from "../analyzer/lineageTypes.js";
 import type { AutoFixEdit } from "../analyzer/autofix.js";
+import type { ConfOverrideEntry } from "../confLayer.js";
+import type { FilterStageSummary } from "../analyzer/filterTree.js";
+import type { OptimizationAdvice } from "../analyzer/optimizer.js";
 
 export const Severity = {
   ERROR: "error",
@@ -40,6 +43,14 @@ export interface ValidationResult {
   lineage?: FieldLineageGraph;
   /** Deterministic span-anchored AutoFix edits for the original query. */
   fixes?: AutoFixEdit[];
+  /** Effective limits.conf values applied during validation (`stanza.key -> value`). */
+  effectiveLimits?: Record<string, number>;
+  /** Active local .conf overrides that differ from the official default baseline. */
+  confOverrides?: ConfOverrideEntry[];
+  /** Boolean filter AST trees and row-pruning summaries per filter stage. */
+  filterStages?: FilterStageSummary[];
+  /** Actionable performance, efficiency, and reliability optimization advice. */
+  optimizations?: OptimizationAdvice[];
 }
 
 export function createValidationResult(spl: string): ValidationResult {

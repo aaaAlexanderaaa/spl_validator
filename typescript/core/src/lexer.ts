@@ -127,7 +127,9 @@ export class Lexer {
         yield this.scanString(char);
       } else if (/\d/.test(char)) {
         yield this.scanNumber();
-      } else if (/[a-zA-Z_]/.test(char) || "_@$\\{:".includes(char)) {
+      } else if (char === "$") {
+        yield this.scanDashboardToken();
+      } else if (/[a-zA-Z_]/.test(char) || "_@\\{:".includes(char)) {
         yield this.scanIdentifier();
       } else {
         this.advance();
@@ -280,6 +282,28 @@ export class Lexer {
       }
     }
     return this.makeToken(TokenType.NUMBER, value.join(""), startPos);
+  }
+
+  private scanDashboardToken(): Token {
+    const startPos = this.makePosition();
+    // Look ahead for a valid Splunk Dashboard / macro token `$name$`, `$ns:name.sub$`, `$tok|s$` on the same line.
+    let look = this.pos + 1;
+    let validBody = true;
+    while (look < this.source.length) {
+      const ch = this.source[look]!;
+      if (ch === "$") break;
+      if (ch === "\n" || ch === "\r" || !/[A-Za-z0-9_.:|-]/.test(ch)) {
+        validBody = false;
+        break;
+      }
+      look += 1;
+    }
+    if (validBody && look < this.source.length && this.source[look] === "$" && look > this.pos + 1) {
+      const text = this.source.slice(this.pos, look + 1);
+      while (this.pos <= look) this.advance();
+      return this.makeToken(TokenType.IDENTIFIER, text, startPos);
+    }
+    return this.scanIdentifier();
   }
 
   private scanIdentifier(): Token {

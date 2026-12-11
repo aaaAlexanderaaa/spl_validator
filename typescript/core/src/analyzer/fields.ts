@@ -3,6 +3,7 @@ import type { Expression } from "../parser/expressionTypes.js";
 import { getCommand } from "../registry.js";
 import { addError, addWarning } from "../models/result.js";
 import type { ValidationResult } from "../models/result.js";
+import { parseLookupClause, parseTstatsClause } from "./lineageExtractors.js";
 
 const INITIAL_FIELDS = new Set([
   "_time",
@@ -59,7 +60,7 @@ function getReferencedFields(cmd: Command): Set<string> {
       const v = arg.value;
       if (typeof v === "string") {
         const field = v.replace(/^[-+]+/, "");
-        if (field) fields.add(field);
+        if (field && !/^\d+$/.test(field)) fields.add(field);
       }
     }
     for (const val of Object.values(cmd.options)) {
@@ -75,11 +76,15 @@ function getReferencedFields(cmd: Command): Set<string> {
       }
     }
   } else if (cmdName === "eval") {
+    const createdInCmd = new Set<string>();
     for (const arg of cmd.args) {
       const v = arg.value;
       if (v && typeof v === "object" && "kind" in v && (v as Expression).kind === "Assignment") {
         const asg = v as import("../parser/expressionTypes.js").Assignment;
-        for (const f of collectFieldRefs(asg.value)) fields.add(f);
+        for (const f of collectFieldRefs(asg.value)) {
+          if (!createdInCmd.has(f)) fields.add(f);
+        }
+        if (asg.field_name) createdInCmd.add(asg.field_name);
       }
     }
   } else if (cmdName === "table") {
@@ -230,16 +235,23 @@ function getRenamePairs(cmd: Command): [string, string][] {
     if (typeof arg.value === "string") raw.push(arg.value);
   }
   const out: [string, string][] = [];
-  let i = 0;
-  while (i + 2 < raw.length) {
-    const old = raw[i]!;
-    const mid = raw[i + 1]!;
-    const newName = raw[i + 2]!;
-    if (mid.toUpperCase() === "AS") {
-      out.push([old, newName]);
-      i += 3;
-    } else {
-      i += 1;
+  const hasAs = raw.some((v) => v.toUpperCase() === "AS");
+  if (hasAs) {
+    let i = 0;
+    while (i + 2 < raw.length) {
+      const old = raw[i]!;
+      const mid = raw[i + 1]!;
+      const newName = raw[i + 2]!;
+      if (mid.toUpperCase() === "AS") {
+        out.push([old, newName]);
+        i += 3;
+      } else {
+        i += 1;
+      }
+    }
+  } else {
+    for (let i = 0; i + 1 < raw.length; i += 2) {
+      out.push([raw[i]!, raw[i + 1]!]);
     }
   }
   return out;
@@ -249,6 +261,7 @@ export function computeFieldFlow(
   pipeline: Pipeline,
   schemaFields?: Set<string> | null,
   conservativeUnknown = true,
+  spl?: string,
 ): FieldFlowStage[] {
   let availableFields = new Set(INITIAL_FIELDS);
   let known = schemaFields != null;
@@ -342,7 +355,35 @@ export function computeFieldFlow(
         if (!availableFields.has(f)) added.add(f);
       }
       for (const f of created) availableFields.add(f);
+    } else if (cmdName === "tstats" || cmdName === "mstats") {
+      const tstatsOut = new Set<string>(["count"]);
+      for (const bf of cmd.clauses.BY?.fields ?? []) tstatsOut.add(bf);
+      if (spl) {
+        const parsed = parseTstatsClause(spl, cmd);
+        for (const bf of parsed.byFields) tstatsOut.add(bf);
+        for (const o of parsed.outputs) tstatsOut.add(o.alias);
+      } else {
+        const rawArgs = cmd.args.map((a) => (typeof a.value === "string" ? a.value : "")).filter(Boolean);
+        for (let ai = 0; ai < rawArgs.length; ai++) {
+          const tok = rawArgs[ai]!;
+          if (tok.toUpperCase() === "AS" && rawArgs[ai + 1]) tstatsOut.add(rawArgs[ai + 1]!);
+          else if (ai === 1 && rawArgs[0] && /^[a-z_]+$/i.test(rawArgs[0]!) && !["WHERE", "FROM", "BY"].includes(tok.toUpperCase())) {
+            tstatsOut.add(tok);
+          }
+        }
+      }
+      for (const f of tstatsOut) {
+        if (!availableFields.has(f)) added.add(f);
+        availableFields.add(f);
+      }
     } else if (cmdName === "lookup") {
+      if (spl) {
+        const parsed = parseLookupClause(spl, cmd);
+        for (const o of parsed.outputs) {
+          if (!availableFields.has(o.destField)) added.add(o.destField);
+          availableFields.add(o.destField);
+        }
+      }
       if (conservativeUnknown && known) known = false;
     } else if (cmdDef === undefined || cmdName === "macro") {
       if (conservativeUnknown && known) known = false;
@@ -375,6 +416,7 @@ export function trackFields(
     schemaFields?: Set<string> | null;
     schemaMissingSeverity?: "error" | "warning";
     conservativeUnknown?: boolean;
+    spl?: string;
   },
 ): void {
   const schemaFields = options?.schemaFields;
@@ -382,7 +424,7 @@ export function trackFields(
   if (missingSev !== "error" && missingSev !== "warning") missingSev = "error";
   const conservative = options?.conservativeUnknown ?? true;
 
-  const stages = computeFieldFlow(pipeline, schemaFields, conservative);
+  const stages = computeFieldFlow(pipeline, schemaFields, conservative, options?.spl);
   const strictMissing = schemaFields != null;
 
   for (const stage of stages) {

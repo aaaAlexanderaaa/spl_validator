@@ -131,18 +131,20 @@ export class CommandParser {
     const fields: string[] = [];
     while (!this.atCommandBoundary()) {
       if (this.match(TokenType.IDENTIFIER)) {
+        // Stop before trailing key=value options such as `BY _time span=10m`
+        if (this.peek(1).type === TokenType.EQ) break;
         const name = this.consumeDottedIdentifier();
         if (name === null) break;
         fields.push(name);
       } else if (this.match(TokenType.STAR)) {
+        fields.push(this.advance().value);
+      } else if (this.match(TokenType.STRING)) {
         fields.push(this.advance().value);
       } else {
         break;
       }
       if (this.match(TokenType.COMMA)) {
         this.advance();
-      } else {
-        break;
       }
     }
     return fields;
@@ -194,6 +196,16 @@ export class CommandParser {
 
     while (!this.atCommandBoundary()) {
       if (this.match(TokenType.BY)) break;
+      if (this.match(TokenType.IDENTIFIER) && this.peek(1).type === TokenType.EQ) {
+        // Inline option after aggregation, e.g. `timechart count span=10s limit=20`
+        this.advance(); // key
+        this.advance(); // =
+        if (!this.atCommandBoundary()) {
+          if (this.match(TokenType.MINUS, TokenType.PLUS)) this.advance();
+          if (!this.atCommandBoundary()) this.advance();
+        }
+        continue;
+      }
       if (this.match(TokenType.IDENTIFIER)) {
         const funcToken = this.advance();
         let aggField: string | null = null;

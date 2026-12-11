@@ -117,7 +117,24 @@ export function validateSequence(
     }
 
     if (required === DataState.EVENTS && state === DataState.AGGREGATED) {
-      if (cmdName !== "bin") {
+      let allowAggregatedTimechart = false;
+      if (cmdName === "timechart") {
+        if (mutatedSinceAggregation) {
+          allowAggregatedTimechart = true;
+        } else if (lastAggregationCmd) {
+          const lastName = registry.canonicalCommandName(lastAggregationCmd.name);
+          const prestatsVal = String(lastAggregationCmd.options["prestats"] ?? "").toLowerCase();
+          const isPrestats = prestatsVal === "true" || prestatsVal === "t" || prestatsVal === "1";
+          const byHasTime = Boolean(lastAggregationCmd.clauses.BY?.fields?.includes("_time"));
+          const argsHaveTime = lastAggregationCmd.args.some(
+            (a) => typeof a.value === "string" && a.value === "_time",
+          );
+          if (lastName === "timechart" || isPrestats || byHasTime || (lastName === "tstats" && argsHaveTime) || (lastName === "mstats" && argsHaveTime)) {
+            allowAggregatedTimechart = true;
+          }
+        }
+      }
+      if (cmdName !== "bin" && !allowAggregatedTimechart) {
         addError(
           result,
           "SPL010",

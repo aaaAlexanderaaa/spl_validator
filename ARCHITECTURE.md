@@ -13,17 +13,17 @@ stage: usable
 
 The system guarantees fully local, zero-network execution that checks syntax, command and function semantics against official Splunk 10.0 snapshots, default `limits.conf` caps, real nested/parameterized macro expansion, stage-by-stage field origins and drop points, and deterministic AutoFix rewrites.
 
-### Current Architecture (`ADR-001` & `ADR-002` Delivered)
+### Current Architecture (`ADR-001`, `ADR-002` & `ADR-003` Delivered)
 
 | Dimension | Implemented Architecture |
 |---|---|
-| Core engine | Single pure-TypeScript core (`@spl-validator/core`) with zero Node/DOM dependencies and immutable per-call `Registry` instances |
-| Registry authority | Native JSON under `data/registry/` (`commands.core.json`, `functions.core.json`, `limits.core.json`, `packs/{mltk,security_addons,dbconnect}.json`), compiled via `typescript/scripts/build-registry.mjs` and audited with zero gaps against `data/official_conf/{searchbnf.conf,limits.conf,help_splunk_10_0_snapshot.json}` (`npm run audit:official -- --strict`) |
+| Core engine | Single pure-TypeScript core (`@spl-validator/core`) with zero Node/DOM dependencies, immutable per-call `Registry` instances, and native Dashboard `$token$` / `$token|s$` lexing |
+| Registry & `.conf` layering | Native JSON under `data/registry/` audited with zero gaps against `data/official_conf/{searchbnf.conf,limits.conf,help_splunk_10_0_snapshot.json}` (`npm run audit:official -- --strict`), plus official Splunk `default` + `local` INI override layering (`limits.conf`, `macros.conf`, `props.conf`, `commands.conf`) and Search Bar `Index × Sourcetype` field catalog importers |
 | Macro expansion | Real nested and parameterized backtick macro expansion (`macros.conf` + YAML macro dirs) with cycle (`MAC003`), arity (`MAC002`), undefined (`MAC001`), and `iseval` (`MAC004`) diagnostics plus exact original source-span remapping |
-| Field lineage & AutoFix | Stage-by-stage `FieldLineageGraph` resolving root upstream origins for every output field, dropped-field diagnostics (`LIN001`), and deterministic span-anchored `suggestFixes` / `applyFixes` / unified diff |
+| Filter tree, lineage, optimizer & root-cause diagnostics | Dual-precedence boolean filter AST (`search` `NOT > OR > AND` vs `where` `NOT > AND > OR`) + row pruners with Keep vs Excluded trees, stage-by-stage `FieldLineageGraph` (`LIN001`), deep Splunk performance/efficiency optimizer honoring active `local/limits.conf`, bilingual (`zh-CN` default + `en`) code-free root-cause diagnostic grouping, and deterministic AutoFix edits |
 | CLI, hooks & binary | Node.js >= 22 LTS `@spl-validator/runtime` bundled as single-file dual-mode `spl-validator.cjs` (one-shot CLI, save-time & `macros.conf` transitive reverse-impact hooks, `batch` -> JSON/Markdown/SARIF 2.1.0, lazy stdio NDJSON `worker` + zero-dependency Python stdlib `spl_validator_client.py`) plus reproducible standalone Node 22 SEA native binary (`npm run build:sea`) |
-| Embeddable visualization & browser surfaces | Shared zero-framework `@spl-validator/workbench` library with Markmap-style programmatic (`SplWorkbench.create`), declarative (`<div data-spl-workbench>`, `<spl-workbench>`, `spl-workbench.autoloader.js`), and pure SVG (`renderSplDiagramSvg`) APIs powering: (1) third-party/static websites, (2) standalone zero-server static HTML workbench (`dist/app/index.html`), and (3) zero-permission standalone MV3 Chromium extension (`@spl-validator/extension`) |
-| Consolidated reference assets | Official Splunk 10.0.1 `.conf` snapshots, `help.splunk.com` 10.0 reference snapshot, `data/kb/spl/` guides, and thin `skill/SKILL.md` consolidated directly in this repository; legacy Python core (`spl_validator/`) and HTTP extension (`browser_extension/`) archived at Git tag `legacy-python-final` |
+| Embeddable visualization, Chinese workbench & Reference Hub | Shared zero-framework `@spl-validator/workbench` library with Markmap-style programmatic (`SplWorkbench.create`), declarative (`<div data-spl-workbench>`, `<spl-workbench>`, slim `spl-workbench.autoloader.js`), and pure SVG (`renderSplDiagramSvg`) APIs supporting adjacent stage folding (`eval ×N`), Compact Logical View, stage diagnostic badges, 3-way Source/Graph/Filter click sync, persistent Search Bar context/conf UI, and the compiled Splunk 10.0 Reference & CheatSheet Hub (`npm run reference:build`) in `dist/app/index.html` plus zero-permission MV3 extension (`@spl-validator/extension`) |
+| Consolidated reference assets | Official Splunk 10.0.1 `.conf` snapshots, `help.splunk.com` 10.0 reference snapshot, `data/reference/cheatsheet_zh.json`, `data/kb/spl/` guides, and thin `skill/SKILL.md` consolidated directly in this repository; legacy Python core (`spl_validator/`) and HTTP extension (`browser_extension/`) archived at Git tag `legacy-python-final` |
 
 **Out of scope**: `spl_validator` operates strictly offline. Connecting to a live Splunk server, executing searches against indexed events, checking runtime index permissions, or querying live lookup tables belongs outside this repository.
 
@@ -66,8 +66,8 @@ flowchart TD
 
 | Fact or Artifact | Authoritative Owner |
 |---|---|
-| Verbatim owner quotes | [`docs/sources.toml`](docs/sources.toml) (`SRC-001`–`SRC-003`) |
-| Architecture decisions | [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md), [`docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md`](docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md) |
+| Verbatim owner quotes | [`docs/sources.toml`](docs/sources.toml) (`SRC-001`–`SRC-005`) |
+| Architecture decisions | [`docs/decisions/ADR-001-typescript-single-core-and-consolidation.md`](docs/decisions/ADR-001-typescript-single-core-and-consolidation.md), [`docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md`](docs/decisions/ADR-002-embeddable-workbench-widget-and-official-sources.md), [`docs/decisions/ADR-003-chinese-workbench-filter-tree-conf-layering-and-reference-hub.md`](docs/decisions/ADR-003-chinese-workbench-filter-tree-conf-layering-and-reference-hub.md) |
 | Roadmap & task states | [`docs/work.toml`](docs/work.toml) |
 | Discipline policy & budgets | [`docs-policy.toml`](docs-policy.toml) (`stage = "adopted"`, `max_source_lines = 500`) |
 | Canonical SPL registry | `data/registry/{commands.core.json,functions.core.json,limits.core.json,packs/*.json}` (compiled via `npm run registry:build`) |
@@ -80,6 +80,7 @@ flowchart TD
 ```bash
 cd typescript
 npm run registry:build               # compile data/registry/*.json -> core/src/generated/registryData.ts
+npm run reference:build              # compile official 10.0 Reference + Chinese CheatSheet -> workbench/src/generated/referenceData.ts
 npm run audit:official -- --strict   # verify 0 gaps against Splunk 10.0.1 BNF, limits.conf & help.splunk.com 10.0
 npm run build                        # build core, runtime (spl-validator.cjs), workbench (ESM/IIFE/autoloader/app), extension (MV3)
 npm test                             # run core, runtime (+ Python stdlib worker), and workbench tests

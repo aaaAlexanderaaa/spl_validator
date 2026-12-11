@@ -43,6 +43,41 @@ name = "Standalone Native Binary Packaging (Node SEA)"
 slot = "done"
 depends_on = ["M-03", "M-04"]
 
+[[milestones]]
+id = "M-07"
+domain = "core-v2"
+name = "Chinese-First Diagnostics, Root-Cause Grouping & Multi-Corpus Verification"
+slot = "done"
+depends_on = ["M-05"]
+
+[[milestones]]
+id = "M-08"
+domain = "visualization-v2"
+name = "Boolean Filter Tree, Smart Eval Folding & 3-Way Graph-Source Sync"
+slot = "done"
+depends_on = ["M-07"]
+
+[[milestones]]
+id = "M-09"
+domain = "context-and-conf"
+name = "Search Bar Index/Macro Capture, Official Default+Local .conf Layering & Deep Optimizer"
+slot = "done"
+depends_on = ["M-07"]
+
+[[milestones]]
+id = "M-10"
+domain = "reference-hub"
+name = "Authoritative SPL 10.0 Interactive Reference CheatSheet & Complex Security Demo Gallery"
+slot = "done"
+depends_on = ["M-08", "M-09"]
+
+[[milestones]]
+id = "M-11"
+domain = "dashboard-studio"
+name = "Standalone Multi-Panel Dashboard Studio Visual Canvas & Input Token Editor"
+slot = "later"
+depends_on = ["M-09", "M-10"]
+
 [[tasks]]
 id = "T-01"
 milestone = "M-01"
@@ -160,5 +195,89 @@ human_check = "pending"
 specs = ["spec.runtime"]
 decisions = ["ADR-001"]
 sources = ["SRC-002"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-11"
+milestone = "M-07"
+title = "Add official default+local .conf layering (limits/macros/props/commands), Search Bar index×sourcetype field catalog & paste importers, and Dashboard $token$ tolerance"
+state = "done"
+human_check = "pending"
+specs = ["spec.core"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-12"
+milestone = "M-08"
+title = "Implement dual-precedence boolean filter AST (search NOT->OR->AND vs where NOT->AND->OR), deep performance/efficiency optimizer, and code-free root-cause diagnostic grouping (zh-CN/en)"
+state = "done"
+human_check = "pending"
+specs = ["spec.core"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-13"
+milestone = "M-07"
+title = "Validate and harden core against expanded public open-source SPL corpora (macro-expanded security_content + SplunkAdmins, MetricsExplorer, Opnsense, ThreatHunting, dashboard-studio-resources, ssl-cert-monitor)"
+state = "done"
+human_check = "pending"
+specs = ["spec.core"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-14"
+milestone = "M-08"
+title = "Upgrade workbench visualization with interactive filter trees (Keep vs Excluded), adjacent stage folding + Compact Logical View toggle, stage diagnostic badges, and 3-way Source/Graph/Filter click sync"
+state = "done"
+human_check = "pending"
+specs = ["spec.workbench"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-15"
+milestone = "M-09"
+title = "Deliver Chinese-first Workbench UI (zh-CN default + EN toggle), code-free root-cause Problems bar, persistent Search Bar context/index-field editor, and official default+local .conf override manager"
+state = "done"
+human_check = "pending"
+specs = ["spec.workbench"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-16"
+milestone = "M-10"
+title = "Build official Splunk 10.0 interactive Reference & CheatSheet (migrating historical reference module accurately with 3-stage map, search, current-query highlight, and 10 runnable complex security/ops demos)"
+state = "done"
+human_check = "pending"
+specs = ["spec.workbench"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
+blocker_question = ""
+blocker_options = []
+
+[[tasks]]
+id = "T-17"
+milestone = "M-11"
+title = "Build standalone multi-panel Dashboard Studio visual canvas and interactive input token editor"
+state = "todo"
+human_check = "pending"
+specs = ["spec.workbench"]
+decisions = ["ADR-003"]
+sources = ["SRC-004", "SRC-005"]
 blocker_question = ""
 blocker_options = []

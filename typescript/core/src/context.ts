@@ -1,5 +1,7 @@
 // Role: Serializable ProjectContext schema plus pure parsers for Splunk macros.conf and lookup CSV headers.
 import type { RegistryPackDef } from "./registry.js";
+import type { ConfLayerBundle } from "./confLayer.js";
+import type { IndexSchemaRecord } from "./indexCatalog.js";
 
 export interface MacroDefinition {
   /** Base macro name without any `(N)` arity suffix. */
@@ -35,6 +37,12 @@ export interface ProjectContext {
   enabledPacks?: string[];
   /** Custom command/alias/function packs merged immutably. */
   customPacks?: RegistryPackDef[];
+  /** Official Splunk default + local .conf layering (limits.conf, macros.conf, props.conf, commands.conf). */
+  confLayers?: ConfLayerBundle;
+  /** Per-index × sourcetype observed/manual field catalog captured from Splunk Search Bar. */
+  indexCatalog?: IndexSchemaRecord[];
+  /** Resolved numeric limits.conf overrides (`stanza.key -> value`). */
+  effectiveLimits?: Record<string, number>;
 }
 
 export function macroLookupKey(name: string, arity: number): string {
@@ -180,6 +188,9 @@ export function mergeProjectContexts(...contexts: Array<ProjectContext | undefin
   const mergedLookups: Record<string, LookupSchema> = {};
   const mergedSchema = new Set<string>();
   const customPacks: RegistryPackDef[] = [];
+  const mergedCatalog: IndexSchemaRecord[] = [];
+  const mergedLimits: Record<string, number> = {};
+  let mergedConfLayers: ConfLayerBundle | undefined;
   let enabledPacks: string[] | undefined;
 
   for (const ctx of contexts) {
@@ -204,6 +215,15 @@ export function mergeProjectContexts(...contexts: Array<ProjectContext | undefin
     if (ctx.customPacks) {
       customPacks.push(...ctx.customPacks);
     }
+    if (ctx.indexCatalog) {
+      mergedCatalog.push(...ctx.indexCatalog);
+    }
+    if (ctx.effectiveLimits) {
+      Object.assign(mergedLimits, ctx.effectiveLimits);
+    }
+    if (ctx.confLayers) {
+      mergedConfLayers = { ...(mergedConfLayers ?? {}), ...ctx.confLayers };
+    }
   }
 
   return {
@@ -212,5 +232,8 @@ export function mergeProjectContexts(...contexts: Array<ProjectContext | undefin
     ...(mergedSchema.size ? { schemaFields: [...mergedSchema] } : {}),
     ...(enabledPacks !== undefined ? { enabledPacks } : {}),
     ...(customPacks.length ? { customPacks } : {}),
+    ...(mergedCatalog.length ? { indexCatalog: mergedCatalog } : {}),
+    ...(Object.keys(mergedLimits).length ? { effectiveLimits: mergedLimits } : {}),
+    ...(mergedConfLayers ? { confLayers: mergedConfLayers } : {}),
   };
 }

@@ -85,6 +85,14 @@ export function buildValidationJsonDict(
     output.autofix = result.fixes;
   }
 
+  if (result.optimizations && result.optimizations.length > 0) {
+    output.optimizations = result.optimizations;
+  }
+
+  if (result.filterStages && result.filterStages.length > 0) {
+    output.filter_stages = result.filterStages;
+  }
+
   if (options?.debugAst !== undefined) {
     output.debug = { ast: options.debugAst };
   }

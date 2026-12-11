@@ -12,6 +12,7 @@
     "build:sea": "npm run build -w core && npm run build:sea -w runtime",
     "test": "npm run test -w core && npm run test -w runtime && npm run test -w workbench",
     "registry:build": "node scripts/build-registry.mjs",
+    "reference:build": "node scripts/build-reference.mjs",
     "audit:official": "node scripts/audit-official.mjs",
     "scan:detections": "node scripts/scan-external-detections.mjs"
   }

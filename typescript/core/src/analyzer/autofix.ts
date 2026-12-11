@@ -40,8 +40,38 @@ function insideExpandedMacro(result: ValidationResult, startOffset: number, endO
   const exp = result.macroExpansion;
   if (!exp || !exp.didExpand) return false;
   return exp.expansions.some(
-    (rec) => rec.status === "expanded" && startOffset >= rec.origStart && endOffset <= rec.origEnd,
+    (rec) =>
+      rec.status === "expanded" &&
+      (startOffset === endOffset
+        ? startOffset > rec.origStart && startOffset < rec.origEnd
+        : Math.max(startOffset, rec.origStart) < Math.min(endOffset, rec.origEnd)),
   );
+}
+
+/**
+ * Map a span from expandedSpl coordinates back to originalSpl only when both
+ * endpoints lie within the same untouched (non-macro) 1:1 segment.
+ */
+function mapDirectSpan(
+  result: ValidationResult,
+  expandedStart: number,
+  expandedEnd: number,
+): { start: number; end: number } | null {
+  const exp = result.macroExpansion;
+  if (!exp || !exp.didExpand) {
+    return { start: expandedStart, end: expandedEnd };
+  }
+  for (const seg of exp.spanMap) {
+    if (seg.macroId) continue;
+    if (seg.expandedEnd - seg.expandedStart !== seg.origEnd - seg.origStart) continue;
+    if (expandedStart >= seg.expandedStart && expandedEnd <= seg.expandedEnd) {
+      return {
+        start: seg.origStart + (expandedStart - seg.expandedStart),
+        end: seg.origStart + (expandedEnd - seg.expandedStart),
+      };
+    }
+  }
+  return null;
 }
 
 /**
@@ -155,16 +185,19 @@ export function suggestFixes(
 
   // 5. Merge consecutive `| eval a=... | eval b=...` into a single `| eval a=..., b=...` (BEST008)
   const ast = result.ast;
-  if (ast && !result.macroExpansion?.didExpand) {
+  if (ast) {
     for (let i = 0; i + 1 < ast.commands.length; i++) {
       const c1 = ast.commands[i]!;
       const c2 = ast.commands[i + 1]!;
       if (c1.name.toLowerCase() === "eval" && c2.name.toLowerCase() === "eval") {
-        let betweenStart = c1.end.offset;
-        while (betweenStart > c1.start.offset && /\s/.test(spl[betweenStart - 1] ?? "")) {
+        const mapped = mapDirectSpan(result, c1.start.offset, c2.start.offset + c2.name.length);
+        const mappedEnd = mapDirectSpan(result, c1.end.offset, c1.end.offset);
+        if (!mapped || !mappedEnd) continue;
+        let betweenStart = mappedEnd.start;
+        while (betweenStart > mapped.start && /\s/.test(spl[betweenStart - 1] ?? "")) {
           betweenStart -= 1;
         }
-        const c2NameEnd = c2.start.offset + c2.name.length;
+        const c2NameEnd = mapped.end;
         if (betweenStart <= c2NameEnd && c2NameEnd <= spl.length) {
           pushEdit(
             "BEST008",
@@ -183,49 +216,55 @@ export function suggestFixes(
     for (const cmd of ast.commands) {
       const lower = cmd.name.toLowerCase();
       if (lower === "join" && !("type" in cmd.options)) {
-        const afterJoin = cmd.start.offset + cmd.name.length;
-        pushEdit(
-          "BEST002",
-          "Make join type explicit (type=inner)",
-          "Add explicit 'type=inner' (Splunk default) so join drop behavior is visible to reviewers.",
-          true,
-          afterJoin,
-          afterJoin,
-          " type=inner",
-        );
+        const mapped = mapDirectSpan(result, cmd.start.offset, cmd.start.offset + cmd.name.length);
+        if (mapped) {
+          pushEdit(
+            "BEST002",
+            "Make join type explicit (type=inner)",
+            "Add explicit 'type=inner' (Splunk default) so join drop behavior is visible to reviewers.",
+            true,
+            mapped.end,
+            mapped.end,
+            " type=inner",
+          );
+        }
       }
       // 7. Replace `| table *` with explicit active fields when known from lineage (BEST007)
       if (lower === "table" && cmd.args.some((a) => a.value === "*") && lineage) {
+        const mapped = mapDirectSpan(result, cmd.start.offset, cmd.end.offset + 1);
         const prevStage = lineage.stages[Math.max(0, ast.commands.indexOf(cmd) - 1)];
         const explicitFields = (prevStage?.activeFields ?? []).filter((f) => f && f !== "*");
-        if (explicitFields.length > 0 && explicitFields.length <= 12) {
+        if (mapped && explicitFields.length > 0 && explicitFields.length <= 12) {
           pushEdit(
             "BEST007",
             "Replace 'table *' with explicit fields",
             `List explicit upstream fields (${explicitFields.join(", ")}) instead of 'table *'.`,
             false,
-            cmd.start.offset,
-            Math.min(spl.length, cmd.end.offset + 1),
+            mapped.start,
+            Math.min(spl.length, mapped.end),
             `table ${explicitFields.join(" ")}`,
           );
         }
       }
       // 8. Suggest `sort 0 -_time` before `| dedup` when BEST001 warning triggered
-      if (
-        lower === "dedup" &&
-        result.warnings.some((w) => w.code === "BEST001" && w.start.offset === cmd.start.offset)
-      ) {
-        const pipePos = spl.lastIndexOf("|", cmd.start.offset);
-        if (pipePos >= 0) {
-          pushEdit(
-            "BEST001",
-            "Sort before dedup for deterministic results",
-            "Insert '| sort 0 -_time ' before dedup so the kept event is deterministic.",
-            false,
-            pipePos,
-            pipePos,
-            "| sort 0 -_time ",
-          );
+      if (lower === "dedup") {
+        const mapped = mapDirectSpan(result, cmd.start.offset, cmd.start.offset + cmd.name.length);
+        if (
+          mapped &&
+          result.warnings.some((w) => w.code === "BEST001" && w.start.offset === mapped.start)
+        ) {
+          const pipePos = spl.lastIndexOf("|", mapped.start);
+          if (pipePos >= 0) {
+            pushEdit(
+              "BEST001",
+              "Sort before dedup for deterministic results",
+              "Insert '| sort 0 -_time ' before dedup so the kept event is deterministic.",
+              false,
+              pipePos,
+              pipePos,
+              "| sort 0 -_time ",
+            );
+          }
         }
       }
     }
@@ -237,8 +276,15 @@ export function suggestFixes(
 function findTopLevelPipe(spl: string): number {
   let inDouble = false;
   let inSingle = false;
+  let inComment = false;
   let bracketDepth = 0;
   for (let i = 0; i < spl.length; i++) {
+    if (!inDouble && !inSingle && spl.startsWith("```", i)) {
+      inComment = !inComment;
+      i += 2;
+      continue;
+    }
+    if (inComment) continue;
     const ch = spl[i]!;
     if (ch === "\\" && (inDouble || inSingle)) {
       i += 1;
@@ -258,7 +304,14 @@ function findTopLevelPipe(spl: string): number {
 function isInsideQuotes(text: string, targetIndex: number): boolean {
   let inDouble = false;
   let inSingle = false;
+  let inComment = false;
   for (let i = 0; i < targetIndex && i < text.length; i++) {
+    if (!inDouble && !inSingle && text.startsWith("```", i)) {
+      inComment = !inComment;
+      i += 2;
+      continue;
+    }
+    if (inComment) continue;
     const ch = text[i]!;
     if (ch === "\\" && (inDouble || inSingle)) {
       i += 1;
@@ -267,7 +320,7 @@ function isInsideQuotes(text: string, targetIndex: number): boolean {
     if (ch === '"' && !inSingle) inDouble = !inDouble;
     else if (ch === "'" && !inDouble) inSingle = !inSingle;
   }
-  return inDouble || inSingle;
+  return inDouble || inSingle || inComment;
 }
 
 export function applyFixes(

@@ -96,6 +96,21 @@ export function maskMapSearchStringPayloads(
   return [out.join(""), spans, false];
 }
 
+export interface InlineComment {
+  text: string;
+  startOffset: number;
+  endOffset: number;
+}
+
+export function extractInlineComments(text: string, spans: ReadonlyArray<[number, number]>): InlineComment[] {
+  const out: InlineComment[] = [];
+  for (const [start, end] of spans) {
+    const inner = text.slice(start + 3, Math.max(start + 3, end - 3)).trim();
+    if (inner) out.push({ text: inner, startOffset: start, endOffset: end });
+  }
+  return out;
+}
+
 export function maskMarkdownTripleBackticks(
   text: string,
 ): [string, Array<[number, number]>, boolean] {

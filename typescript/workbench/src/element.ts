@@ -1,5 +1,6 @@
 // Role: Declarative <spl-workbench> Custom Element and Markmap-style autoMountSplWorkbenches autoloader.
 import { parseMacrosConf } from "@spl-validator/core";
+import type { Locale } from "@spl-validator/core";
 import { SplWorkbench } from "./workbench.js";
 import type { WorkbenchMode, WorkbenchTab } from "./workbench.js";
 
@@ -7,7 +8,7 @@ const MOUNTED_KEY = "__splWorkbenchInstance";
 
 export class SplWorkbenchElement extends HTMLElement {
   static get observedAttributes(): string[] {
-    return ["mode", "strict", "title", "height", "tab"];
+    return ["mode", "strict", "title", "height", "tab", "locale"];
   }
 
   private instance: SplWorkbench | null = null;
@@ -15,19 +16,22 @@ export class SplWorkbenchElement extends HTMLElement {
   connectedCallback(): void {
     if (this.instance) return;
     const rawSpl = this.getAttribute("spl") ?? this.textContent?.trim() ?? "";
+    if (!this.hasAttribute("spl")) this.textContent = "";
     const macrosAttr = this.getAttribute("macros") ?? "";
     const mode = (this.getAttribute("mode") as WorkbenchMode | null) ?? "visualizer";
     const tab = (this.getAttribute("tab") as WorkbenchTab | null) ?? "lineage";
+    const locale = (this.getAttribute("locale") as Locale | null) ?? "zh-CN";
     const strict = this.hasAttribute("strict") ? this.getAttribute("strict") !== "false" : true;
-    const title = this.getAttribute("title") ?? (mode === "visualizer" ? "SPL Pipeline & Lineage" : "SPL Workbench");
+    const title = this.getAttribute("title") ?? undefined;
     const height = this.getAttribute("height") ? parseInt(this.getAttribute("height")!, 10) : undefined;
 
     this.instance = new SplWorkbench(this, {
       spl: rawSpl,
       mode,
       initialTab: tab,
+      locale,
       strict,
-      title,
+      ...(title ? { title } : {}),
       ...(height && !Number.isNaN(height) ? { canvasHeight: height } : {}),
       ...(macrosAttr ? { rawMacrosConf: macrosAttr, context: { macros: parseMacrosConf(macrosAttr) } } : {}),
     });
@@ -36,6 +40,7 @@ export class SplWorkbenchElement extends HTMLElement {
   attributeChangedCallback(name: string, _oldVal: string | null, newVal: string | null): void {
     if (!this.instance) return;
     if (name === "mode" && newVal) this.instance.setMode(newVal as WorkbenchMode);
+    if (name === "locale" && (newVal === "zh-CN" || newVal === "en")) this.instance.setLocale(newVal);
   }
 
   disconnectedCallback(): void {
@@ -54,10 +59,6 @@ export function defineSplWorkbenchElement(tagName = "spl-workbench"): void {
   }
 }
 
-/**
- * Markmap-style declarative autoloader: upgrades every `[data-spl-workbench]` or `.spl-workbench[data-spl]`
- * container inside `root` into a Shadow-DOM-isolated interactive SPL workbench or visualizer.
- */
 export function autoMountSplWorkbenches(root: ParentNode = document): SplWorkbench[] {
   defineSplWorkbenchElement();
   const mounted: SplWorkbench[] = [];
@@ -67,19 +68,20 @@ export function autoMountSplWorkbenches(root: ParentNode = document): SplWorkben
     const spl = el.dataset.spl ?? el.textContent?.trim() ?? "";
     const mode = (el.dataset.mode as WorkbenchMode | undefined) ?? "visualizer";
     const tab = (el.dataset.tab as WorkbenchTab | undefined) ?? "lineage";
+    const locale = (el.dataset.locale as Locale | undefined) ?? "zh-CN";
     const strict = el.dataset.strict !== "false";
-    const title = el.dataset.title ?? (mode === "visualizer" ? "SPL Pipeline & Lineage" : "SPL Workbench");
+    const title = el.dataset.title ?? undefined;
     const height = el.dataset.height ? parseInt(el.dataset.height, 10) : undefined;
     const macrosRaw = el.dataset.macros ?? "";
 
-    // Clear raw text content cleanly before Shadow DOM takes over
     el.textContent = "";
     const instance = SplWorkbench.create(el, {
       spl,
       mode,
       initialTab: tab,
+      locale,
       strict,
-      title,
+      ...(title ? { title } : {}),
       ...(height && !Number.isNaN(height) ? { canvasHeight: height } : {}),
       ...(macrosRaw ? { rawMacrosConf: macrosRaw, context: { macros: parseMacrosConf(macrosRaw) } } : {}),
     });

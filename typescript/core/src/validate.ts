@@ -3,7 +3,7 @@ import { Lexer } from "./lexer.js";
 import { TokenType } from "./tokens.js";
 import { createValidationResult, addError, addWarning, Severity } from "./models/result.js";
 import type { ValidationIssue, ValidationResult } from "./models/result.js";
-import { posFromOffset, maskMapSearchStringPayloads, maskMarkdownTripleBackticks } from "./preprocess.js";
+import { posFromOffset, maskMapSearchStringPayloads, maskMarkdownTripleBackticks, extractInlineComments } from "./preprocess.js";
 import { parseSimple } from "./parseSimple.js";
 import { validateSequence } from "./analyzer/sequence.js";
 import { validateAllSubsearches } from "./analyzer/subsearch.js";
@@ -15,10 +15,15 @@ import { validateFunctions } from "./validateFunctions.js";
 import { validateSemantics } from "./validateSemantics.js";
 import { createRegistry, DEFAULT_REGISTRY } from "./registry.js";
 import type { Registry, RegistryOptions } from "./registry.js";
-import { getLookupSchema } from "./context.js";
+import { getLookupSchema, mergeProjectContexts } from "./context.js";
 import type { ProjectContext } from "./context.js";
+import { confLayersToProjectContext } from "./confLayer.js";
+import { resolveCatalogFieldsForQuery } from "./indexCatalog.js";
 import { expandMacros, remapExpandedOffset } from "./macros/expander.js";
 import { analyzeLineage } from "./analyzer/lineage.js";
+import { analyzeFilters } from "./analyzer/filterTree.js";
+import { remapFilterNodeOffsets } from "./analyzer/filterTreeTypes.js";
+import { analyzeOptimizations } from "./analyzer/optimizer.js";
 import { suggestFixes } from "./analyzer/autofix.js";
 import type { Pipeline } from "./ast.js";
 
@@ -33,9 +38,9 @@ export interface ValidateOptions {
   maxMacroDepth?: number;
 }
 
-function resolveRegistry(options?: ValidateOptions): Registry {
+function resolveRegistry(options?: ValidateOptions, effectiveContext?: ProjectContext): Registry {
   if (options?.registry) return options.registry;
-  const ctx = options?.context;
+  const ctx = effectiveContext ?? options?.context;
   const regOpts: RegistryOptions | undefined =
     options?.registryOptions ??
     (ctx && (ctx.enabledPacks !== undefined || ctx.customPacks?.length)
@@ -112,11 +117,23 @@ function validateLookupSchemas(
 
 export function validate(spl: string, options?: ValidateOptions): ValidationResult {
   const strict = options?.strict ?? false;
-  const registry = resolveRegistry(options);
+  const confBundle = options?.context?.confLayers;
+  const confResolved = confBundle ? confLayersToProjectContext(confBundle) : undefined;
+  const effectiveContext = confResolved
+    ? mergeProjectContexts(confResolved.context, options?.context)
+    : options?.context;
+  const effectiveLimits =
+    confResolved?.resolved.effectiveLimits || effectiveContext?.effectiveLimits
+      ? { ...(confResolved?.resolved.effectiveLimits ?? {}), ...(effectiveContext?.effectiveLimits ?? {}) }
+      : undefined;
+
+  const registry = resolveRegistry(options, effectiveContext);
   const result = createValidationResult(spl);
+  if (effectiveLimits) result.effectiveLimits = effectiveLimits;
+  if (confResolved?.resolved.overrides.length) result.confOverrides = confResolved.resolved.overrides;
 
   // Step 1: Macro expansion (preserves original span map; safe fallback when no macros supplied)
-  const expansion = expandMacros(spl, options?.context, {
+  const expansion = expandMacros(spl, effectiveContext, {
     strictMacros: options?.strictMacros,
     maxDepth: options?.maxMacroDepth,
   });
@@ -134,6 +151,7 @@ export function validate(spl: string, options?: ValidateOptions): ValidationResu
   const workingSpl = expansion.expandedSpl;
 
   const [splForLexing, fencedSpans, unclosedFence] = maskMarkdownTripleBackticks(workingSpl);
+  const inlineComments = extractInlineComments(workingSpl, fencedSpans);
   if (fencedSpans.length) {
     const [startOff, endOff] = fencedSpans[0]!;
     addWarning(
@@ -202,29 +220,60 @@ export function validate(spl: string, options?: ValidateOptions): ValidationResu
   validateSequence(ast, result, registry);
   validateAllSubsearches(ast, result, registry);
   validateCommands(ast, result, strict, registry);
-  validateLimits(ast, result, registry);
+  validateLimits(ast, result, registry, effectiveLimits);
   validateFunctions(ast, result, registry);
   validateSemantics(ast, result, registry);
-  validateLookupSchemas(ast, workingSpl, options?.context, result);
+  validateLookupSchemas(ast, splMasked, effectiveContext, result);
   checkSuggestions(ast, result);
 
   let schemaFields: Set<string> | null | undefined = options?.schemaFields;
-  if (options?.context?.schemaFields?.length) {
-    schemaFields = new Set([...(schemaFields ?? []), ...options.context.schemaFields]);
+  if (effectiveContext?.schemaFields?.length) {
+    schemaFields = new Set([...(schemaFields ?? []), ...effectiveContext.schemaFields]);
+  }
+  if (effectiveContext?.indexCatalog?.length) {
+    const resolvedCat = resolveCatalogFieldsForQuery(splMasked, effectiveContext.indexCatalog);
+    if (resolvedCat.fields.size) {
+      schemaFields = new Set([...(schemaFields ?? []), ...resolvedCat.fields]);
+    }
   }
   let missingSev = options?.schemaMissingSeverity ?? "error";
   if (missingSev !== "error" && missingSev !== "warning") missingSev = "error";
   trackFields(ast, result, {
     schemaFields,
     schemaMissingSeverity: missingSev,
+    spl: splMasked,
   });
 
-  const lineage = analyzeLineage(ast, workingSpl, { registry, context: options?.context });
+  const lineageContext =
+    schemaFields && schemaFields.size
+      ? { ...(effectiveContext ?? {}), schemaFields: [...schemaFields] }
+      : effectiveContext;
+  const lineage = analyzeLineage(ast, splMasked, { registry, context: lineageContext });
   result.lineage = lineage;
   for (const diag of lineage.diagnostics) {
     // Avoid duplicating an identical FLD001 error already reported at the exact same command
     addWarning(result, diag.code, diag.message, diag.start, diag.end, diag.suggestion);
   }
+
+  const filterStages = analyzeFilters(ast, splMasked, inlineComments);
+  if (expansion.didExpand) {
+    const remap = (offset: number, isEnd: boolean) =>
+      remapExpandedOffset(expansion.spanMap, expansion.originalSpl, offset, isEnd);
+    for (const fs of filterStages) {
+      fs.start = remap(fs.start.offset, false);
+      fs.end = remap(fs.end.offset, true);
+      remapFilterNodeOffsets(fs.root, remap);
+    }
+  }
+  result.filterStages = filterStages;
+  const optimizations = analyzeOptimizations(ast, splMasked, effectiveLimits);
+  if (expansion.didExpand) {
+    for (const opt of optimizations) {
+      opt.start = remapExpandedOffset(expansion.spanMap, expansion.originalSpl, opt.start.offset, false);
+      opt.end = remapExpandedOffset(expansion.spanMap, expansion.originalSpl, opt.end.offset, true);
+    }
+  }
+  result.optimizations = optimizations;
 
   remapNewIssues(result, issueCountBeforeExpanded, expansion);
   result.fixes = suggestFixes(spl, result, lineage);

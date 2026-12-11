@@ -6,27 +6,14 @@ import type { Registry } from "../registry.js";
 import { getLookupSchema } from "../context.js";
 import type { ProjectContext } from "../context.js";
 import {
-  DEFAULT_EVENT_FIELDS,
-  TRANSFORMING_DROP_CMDS,
-  classifyStage,
-  collectExprFields,
-  commandSlice,
-  extractRexCaptures,
-  formatExpr,
-  parseFieldProjection,
-  parseLookupClause,
-  parseRenamePairs,
+  DEFAULT_EVENT_FIELDS, TRANSFORMING_DROP_CMDS, classifyStage, collectExprFields,
+  commandSlice, extractJoinKeys, extractRexCaptures, formatExpr,
+  parseFieldProjection, parseLookupClause, parseRenamePairs, parseTstatsClause,
 } from "./lineageExtractors.js";
 import { buildOriginTraces } from "./lineageOrigins.js";
 import type {
-  DataShape,
-  FieldAction,
-  FieldLineageGraph,
-  FieldNode,
-  FieldOriginStep,
-  LineageDiagnostic,
-  LineageEdge,
-  StageLineage,
+  DataShape, FieldAction, FieldLineageGraph, FieldNode,
+  FieldOriginStep, LineageDiagnostic, LineageEdge, StageLineage,
 } from "./lineageTypes.js";
 
 export * from "./lineageTypes.js";
@@ -74,26 +61,10 @@ export function analyzeLineage(
   };
 
   const link = (
-    fromId: string,
-    toId: string,
-    fromStage: number,
-    toStage: number,
-    fromField: string,
-    toField: string,
-    kind: LineageEdge["kind"],
-    label?: string,
+    fromId: string, toId: string, fromStage: number, toStage: number,
+    fromField: string, toField: string, kind: LineageEdge["kind"], label?: string,
   ) => {
-    edges.push({
-      id: `e${edgeSeq++}`,
-      fromNodeId: fromId,
-      toNodeId: toId,
-      fromStage,
-      toStage,
-      fromField,
-      toField,
-      kind,
-      ...(label ? { label } : {}),
-    });
+    edges.push({ id: `e${edgeSeq++}`, fromNodeId: fromId, toNodeId: toId, fromStage, toStage, fromField, toField, kind, ...(label ? { label } : {}) });
   };
 
   const recordStep = (field: string, step: FieldOriginStep) => {
@@ -154,10 +125,12 @@ export function analyzeLineage(
           active.set(f, addNode(0, f, "source", undefined, "index event"));
           recordStep(f, { stageIndex: 0, command: cmd.name, action: "source", inputs: [] });
         }
-        const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-        for (const m of slice.matchAll(/\b([A-Za-z_][A-Za-z0-9_.]*)\s*(?:=|!=|<=|>=|<|>)/g)) {
+        const slice = spl
+          .slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1))
+          .replace(/"(?:\\.|[^"\\])*"/g, '""');
+        for (const m of slice.matchAll(/\b([A-Za-z_][A-Za-z0-9_.]*)\s*(?:=|!=|<=|>=|<|>|\s+(?:NOT\s+)?IN\s*\()/gi)) {
           const fname = m[1]!;
-          if (["index", "sourcetype", "source", "host", "earliest", "latest"].includes(fname.toLowerCase())) continue;
+          if (["index", "sourcetype", "source", "host", "earliest", "latest", "and", "or", "not", "in"].includes(fname.toLowerCase())) continue;
           if (!active.has(fname)) {
             active.set(fname, addNode(0, fname, "source", undefined, "index event"));
             recordStep(fname, { stageIndex: 0, command: cmd.name, action: "source", inputs: [] });
@@ -185,14 +158,19 @@ export function analyzeLineage(
         }
       } else if (canonical === "tstats" || canonical === "mstats") {
         currentShape = "table";
-        for (const bf of cmd.clauses.BY?.fields ?? []) {
+        const parsed = parseTstatsClause(spl, cmd);
+        const byList = cmd.clauses.BY?.fields?.length ? cmd.clauses.BY.fields : parsed.byFields;
+        for (const bf of byList) {
           active.set(bf, addNode(0, bf, "grouped", undefined, canonical));
           writes.add(bf);
           recordStep(bf, { stageIndex: 0, command: cmd.name, action: "grouped", inputs: [bf] });
         }
-        active.set("count", addNode(0, "count", "aggregated", canonical));
-        writes.add("count");
-        recordStep("count", { stageIndex: 0, command: cmd.name, action: "aggregated", inputs: [] });
+        const outs = parsed.outputs.length ? parsed.outputs : [{ fn: "count", field: null, alias: "count" }];
+        for (const o of outs) {
+          active.set(o.alias, addNode(0, o.alias, "aggregated", o.field ? `${o.fn}(${o.field})` : o.fn));
+          writes.add(o.alias);
+          recordStep(o.alias, { stageIndex: 0, command: cmd.name, action: "aggregated", inputs: o.field ? [o.field] : [], detail: o.fn });
+        }
       }
     } else if (canonical === "eval") {
       for (const arg of cmd.args) {
@@ -200,8 +178,8 @@ export function analyzeLineage(
         if (val && typeof val === "object" && "kind" in val && (val as Expression).kind === "Assignment") {
           const assign = val as Extract<Expression, { kind: "Assignment" }>;
           const exprFields = new Set<string>();
-          collectExprFields(assign.value, exprFields);
-          const exprText = formatExpr(assign.value);
+          collectExprFields(assign.value, exprFields, spl);
+          const exprText = formatExpr(assign.value, spl);
           for (const rf of exprFields) {
             reads.add(rf);
             checkRead(rf, i, cmd);
@@ -228,7 +206,7 @@ export function analyzeLineage(
       for (const arg of cmd.args) {
         if (arg.value && typeof arg.value === "object" && "kind" in arg.value) {
           const exprFields = new Set<string>();
-          collectExprFields(arg.value as Expression, exprFields);
+          collectExprFields(arg.value as Expression, exprFields, spl);
           for (const rf of exprFields) { reads.add(rf); checkRead(rf, i, cmd); }
         }
       }
@@ -447,6 +425,11 @@ export function analyzeLineage(
         link(up.id, toId, up.fromStage, i, target, target, "eval", "bin");
         active.set(target, toId);
         writes.add(target);
+      }
+    } else if (canonical === "join") {
+      for (const k of extractJoinKeys(cmd)) {
+        reads.add(k);
+        checkRead(k, i, cmd);
       }
     } else if (canonical === "strcat") {
       const names = cmd.args.map((a) => (typeof a.value === "string" ? a.value : "")).filter(Boolean);

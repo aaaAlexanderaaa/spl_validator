@@ -4,7 +4,15 @@ export type { ValidateOptions } from "./validate.js";
 export type { ValidationResult, ValidationIssue } from "./models/result.js";
 export { createValidationResult, addError, addWarning, Severity } from "./models/result.js";
 export { OUTPUT_JSON_SCHEMA_VERSION, PACKAGE_VERSION } from "./contract.js";
-export type { Pipeline, Command, Argument, Clause, Subsearch } from "./ast.js";
+export type { Pipeline, Command, Argument, Clause, Subsearch, Expression } from "./ast.js";
+export {
+  formatExpr,
+  collectExprFields,
+  extractJoinKeys,
+  parseLookupClause,
+  parseRenamePairs,
+  parseTstatsClause,
+} from "./analyzer/lineageExtractors.js";
 export { Lexer } from "./lexer.js";
 export { TokenType, pos } from "./tokens.js";
 export type { Token, Position } from "./tokens.js";
@@ -64,3 +72,55 @@ export type {
 } from "./analyzer/lineageTypes.js";
 export { suggestFixes, applyFixes, buildUnifiedDiff } from "./analyzer/autofix.js";
 export type { AutoFixEdit, DiffLine, AutoFixOutcome } from "./analyzer/autofix.js";
+export {
+  parseSplunkConf,
+  formatSplunkConf,
+  mergeConfLayers,
+  getDefaultLimitsConfText,
+  getDefaultPropsConfText,
+  getDefaultCommandsConfText,
+  extractPropsDeclaredFields,
+  extractCommandsPack,
+  resolveConfLayers,
+  confLayersToProjectContext,
+} from "./confLayer.js";
+export type {
+  ConfStanzas,
+  ConfOverrideEntry,
+  ConfLayerInput,
+  ConfLayerBundle,
+  ResolvedConfLayers,
+} from "./confLayer.js";
+export {
+  buildDiscoveryQueries,
+  parseIndexFieldsPaste,
+  parseMacrosImport,
+  parseLimitsImport,
+  resolveCatalogFieldsForQuery,
+} from "./indexCatalog.js";
+export type {
+  FieldProvenance,
+  IndexFieldEntry,
+  IndexSchemaRecord,
+  DiscoveryQueryTemplate,
+} from "./indexCatalog.js";
+export { analyzeFilters } from "./analyzer/filterTree.js";
+export type {
+  FilterNodeKind,
+  FilterNode,
+  FilterStageMode,
+  FilterStageSummary,
+} from "./analyzer/filterTree.js";
+export { analyzeOptimizations } from "./analyzer/optimizer.js";
+export type {
+  OptimizationCategory,
+  OptimizationImpact,
+  OptimizationAdvice,
+} from "./analyzer/optimizer.js";
+export { presentDiagnostic, groupDiagnosticsByRootCause } from "./diagnosticsCatalog.js";
+export type {
+  Locale,
+  DiagnosticCategory,
+  PresentedDiagnostic,
+  DiagnosticGroup,
+} from "./diagnosticsCatalog.js";

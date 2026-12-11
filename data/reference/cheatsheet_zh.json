@@ -1,0 +1,282 @@
+{
+  "schema_version": "1.0",
+  "splunk_version": "10.0.1",
+  "commandSummariesZh": {
+    "search": "按关键词、字段条件与布尔逻辑过滤事件（优先级：NOT > OR > AND）",
+    "tstats": "直接读取 TSIDX 索引元数据高速聚合，无需解压原始事件",
+    "makeresults": "生成测试事件行，常用于离线调试 eval 与正则逻辑",
+    "inputlookup": "从 CSV 或 KV Store Lookup 表载入全部记录作为输入流",
+    "rest": "调用 Splunk REST API（如导出 macros.conf / limits.conf）",
+    "metadata": "快速查询索引的 host / source / sourcetype 统计与首末时间",
+    "metasearch": "仅扫描索引元数据字段过滤事件，不触发完整事件读取",
+    "mstats": "针对 Metrics 指标索引执行高速聚合统计",
+    "mcatalog": "列出指标索引中的可用 metric_name 与维度字段",
+    "walklex": "扫描单个索引桶的词典条目或索引时字段列表",
+    "datamodel": "从已定义的 Data Model 数据模型对象检索数据",
+    "from": "从 Data Model、Lookup 或已保存报表直接开始查询",
+    "where": "使用 eval 表达式按布尔条件过滤行（优先级：NOT > AND > OR）",
+    "eval": "计算并新增或覆写字段，支持算术、条件 case/if、正则与多值函数",
+    "rex": "用正则命名捕获组 (?<field>...) 提取新字段，或用 mode=sed 替换文本",
+    "regex": "按正则表达式过滤事件，不匹配的行会被直接剔除",
+    "spath": "解析 JSON / XML 结构化载荷并按路径抽取字段",
+    "rename": "重命名字段（原字段名在下游失效，注意谱系断裂）",
+    "fields": "显式保留或移除指定字段，帮助下游裁剪传输开销",
+    "table": "仅保留并按列顺序展示指定字段（其余字段在下游被丢弃）",
+    "stats": "按分组聚合事件并转换为统计表（未列出的字段会在下游丢弃）",
+    "eventstats": "计算聚合统计并写回每条原始事件，保留原有行与字段",
+    "streamstats": "按当前事件顺序做滑动窗口或累计统计，保留原事件流",
+    "chart": "生成二维交叉统计表（行 × 列）",
+    "timechart": "按时间分桶生成时序统计表，适合折线图与趋势告警",
+    "top": "统计字段出现频次最高的前 N 个值（默认 10 条）",
+    "rare": "统计字段出现频次最低的前 N 个值（默认 10 条）",
+    "bin": "将时间（_time）或数值按固定步长分桶（别名 bucket）",
+    "dedup": "按指定字段去重，默认仅保留每组首条到达的事件",
+    "sort": "按字段排序（默认最多返回 10,000 行，sort 0 取消限制）",
+    "head": "仅保留结果集前 N 条记录（默认 10 条）",
+    "tail": "仅保留结果集最后 N 条记录（默认 10 条）",
+    "lookup": "用外部 CSV / KV Store 维表按关联键补充新字段",
+    "join": "与子搜索结果拼接（默认内连接会丢行，且受 50,000 行上限限制）",
+    "append": "把子搜索结果纵向追加到当前结果末尾",
+    "appendcols": "把子搜索结果的列横向拼接到当前行",
+    "transaction": "按会话键与时间间隔将多条事件合并为单个事务（高内存开销）",
+    "fillnull": "用默认值填充空字段，避免 stats BY 静默丢弃空值事件",
+    "mvexpand": "把多值字段拆分为多条独立事件行（注意内存倍增风险）",
+    "mvcombine": "把多条事件合并为包含多值字段的单条记录",
+    "foreach": "对匹配通配符的多个字段批量执行同一段 eval 逻辑",
+    "convert": "批量转换时间格式（ctime/mktime）或数值类型",
+    "replace": "批量替换字段中的指定字符串",
+    "makemv": "按分隔符或正则把单值文本拆分成多值字段",
+    "nomv": "把多值字段拼接为单个多行字符串",
+    "fieldformat": "仅修改字段展示格式而不改变底层数值，便于继续排序",
+    "iplocation": "按 IP 字段补全国家、城市与经纬度信息",
+    "xyseries": "把长表统计结果透视为宽表矩阵",
+    "untable": "把宽表矩阵反透视为长表键值对",
+    "union": "合并多个子搜索或数据集的结果流",
+    "map": "对上游每条结果迭代执行一次子搜索（高负载，需设 maxsearches）",
+    "collect": "把聚合结果写入摘要索引（Summary Index）",
+    "outputlookup": "把当前结果集写回 CSV / KV Store Lookup 表",
+    "savedsearch": "调用已保存的报表或告警查询",
+    "return": "在子搜索末尾格式化返回值供外层搜索消费",
+    "format": "把子搜索结果格式化为外层搜索可用的布尔表达式",
+    "addtotals": "为统计表增加行合计或列合计",
+    "addcoltotals": "为统计表底部追加列总计行",
+    "anomalies": "识别事件文本中的异常模式并打分",
+    "predict": "基于历史时序数据预测未来趋势与置信区间",
+    "outlier": "过滤或标记偏离常规分布的异常数值",
+    "correlate": "计算多个字段之间的共现相关性矩阵",
+    "diff": "对比相邻两条事件文本的差异",
+    "timewrap": "按天/周叠加对比不同周期的时序曲线",
+    "xpath": "从 XML 文本字段按 XPath 路径提取节点值",
+    "xmlunescape": "解码 XML 转义实体字符"
+  },
+  "grammarCards": [
+    {
+      "id": "precedence",
+      "titleZh": "search 与 where 的布尔优先级正好相反",
+      "titleEn": "Opposite boolean precedence: search vs where",
+      "bodyZh": "在 search 中优先级是 NOT > OR > AND（且空格即 AND），所以 `a=1 b=2 OR c=3` 等价于 `a=1 AND (b=2 OR c=3)`；而在 where 中优先级是 NOT > AND > OR，同样顺序会按 `(a=1 AND b=2) OR c=3` 计算。不确定时始终加括号。",
+      "bodyEn": "In search, precedence is NOT > OR > AND; in where, it is NOT > AND > OR. Always parenthesize mixed AND/OR filters."
+    },
+    {
+      "id": "quotes",
+      "titleZh": "双引号是字符串字面量，单引号在 eval/where 中代表特殊字段名",
+      "titleEn": "Double quotes = string literals; single quotes = field names in eval/where",
+      "bodyZh": "写 `eval x = 'identity.arn'` 时单引号表示带点号的字段名；写 `eval x = \"identity.arn\"` 则是普通字符串常量。含点号、横线或大括号路径的 JSON 字段务必用单引号。",
+      "bodyEn": "In eval/where, single quotes reference field names containing dots or hyphens (`'identity.arn'`), whereas double quotes denote string literals."
+    },
+    {
+      "id": "stats_drop",
+      "titleZh": "stats / table 会重塑数据流，未列出的上游字段会被丢弃",
+      "titleEn": "stats and table reshape the pipeline and drop unlisted fields",
+      "bodyZh": "经过 stats 聚合后，下游只剩下聚合输出字段和 BY 分组字段；如果仍需保留原始明细字段，应改用 eventstats / streamstats 或在 stats 中用 values(field) 显式带出。",
+      "bodyEn": "After stats, only aggregated outputs and BY fields remain. Use values(field) or eventstats to carry additional fields downstream."
+    },
+    {
+      "id": "by_null",
+      "titleZh": "stats BY 会静默排除分组字段为空的事件",
+      "titleEn": "stats BY silently drops events with null BY fields",
+      "bodyZh": "只要 BY 列表中的任意字段在某条事件里为空或不存在，该事件就不会进入聚合结果。安全检测规则常在 stats 前加 `| fillnull value=\"unknown\"` 防止漏报。",
+      "bodyEn": "Events where any BY field is null are excluded from stats output. Add fillnull before stats to keep incomplete events."
+    }
+  ],
+  "demos": [
+    {
+      "id": "sec-prompt-injection",
+      "category": "安全检测 · AI 防护",
+      "titleZh": "AWS Bedrock Claude 提示词注入检测（含连续 eval 与复合过滤树）",
+      "titleEn": "AWS Bedrock Claude Prompt Injection Detection (multi-eval + boolean filter tree)",
+      "summaryZh": "改编自 splunk/security_content 真实规则：展示宏展开、连续 6 段 eval 自动折叠、正则提取与多分支 OR/AND where 过滤树。",
+      "summaryEn": "Modeled on splunk/security_content: demonstrates macro expansion, 6 consecutive eval stages, rex extraction, and multi-branch where filter trees.",
+      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputBodyJson.messages{}.content{}.text\" AS prompt_mv\n| eval prompt_text = mvjoin(prompt_mv, \" || \")\n| where isnotnull(prompt_text) AND isnotnull(user_arn)\n| rex field=user_arn \"(?:assumed-role/[^/]+|user)/(?<user>[^\\\"/]+)$\"\n| eval s_override = if(match(prompt_text, \"(?i)ignore.{0,20}instructions\"), 1, 0)\n| eval s_jailbreak = if(match(prompt_text, \"(?i)jailbreak|developer mode\"), 1, 0)\n| eval s_probe = if(match(prompt_text, \"(?i)reveal.{0,20}system prompt\"), 1, 0)\n| eval s_persona = if(match(prompt_text, \"(?i)pretend to be|act as unrestricted\"), 1, 0)\n| eval s_weak = if(match(prompt_text, \"(?i)override|new rules\"), 1, 0)\n| eval signal_count = s_override + s_jailbreak + s_probe + s_persona + s_weak\n| where s_override == 1 OR s_jailbreak == 1 OR s_probe == 1 OR signal_count >= 2\n| table _time, user, user_arn, modelId, signal_count, prompt_text, host\n| sort - _time\n| `aws_bedrock_claude_filter`",
+      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n\n[aws_bedrock_claude_filter]\ndefinition = search *\n",
+      "indexCatalog": [
+        {
+          "id": "aws_bedrock::aws:bedrock:invocation",
+          "index": "aws_bedrock",
+          "sourcetype": "aws:bedrock:invocation",
+          "updatedAt": "2026-12-05T00:00:00Z",
+          "fields": [
+            { "name": "identity.arn", "provenance": "observed" },
+            { "name": "input.inputBodyJson.messages{}.content{}.text", "provenance": "observed" },
+            { "name": "modelId", "provenance": "observed" },
+            { "name": "region", "provenance": "observed" },
+            { "name": "accountId", "provenance": "observed" },
+            { "name": "host", "provenance": "observed" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-cross-region-eval-compact",
+      "category": "安全检测 · 紧凑逻辑视图",
+      "titleZh": "Bedrock 跨区域推理滥用（多段独立 eval + 连续 where 过滤）",
+      "titleEn": "Bedrock Cross-Region Abuse (split eval chains + sequential where filters)",
+      "summaryZh": "展示“默认折叠”与“紧凑逻辑视图”的对比：跨独立过滤屏障的非依赖 eval 如何在紧凑视图里合并，且保留过滤前后语义。",
+      "summaryEn": "Highlights Default Folding vs Compact Logical View across independent eval stages separated by filter barriers.",
+      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputTokenCount\" AS input_tokens, \"output.outputTokenCount\" AS output_tokens\n| rex field=user_arn \"assumed-role/[^/]+/(?<user>[^\\\"]+)$\"\n| eval input_tokens = tonumber(input_tokens)\n| eval output_tokens = tonumber(output_tokens)\n| where isnotnull(user_arn) AND region != inferenceRegion\n| eval token_ratio = round(output_tokens / max(input_tokens, 1), 2)\n| eval model_short = replace(modelId, \"^.*/\", \"\")\n| eval mismatch_detail = region . \" -> \" . inferenceRegion\n| where input_tokens >= 2000\n| table _time, user, model_short, input_tokens, output_tokens, token_ratio, mismatch_detail\n| sort - input_tokens",
+      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n",
+      "indexCatalog": [
+        {
+          "id": "aws_bedrock::aws:bedrock:invocation",
+          "index": "aws_bedrock",
+          "sourcetype": "aws:bedrock:invocation",
+          "updatedAt": "2026-12-05T00:00:00Z",
+          "fields": [
+            { "name": "identity.arn", "provenance": "observed" },
+            { "name": "input.inputTokenCount", "provenance": "observed" },
+            { "name": "output.outputTokenCount", "provenance": "observed" },
+            { "name": "modelId", "provenance": "observed" },
+            { "name": "region", "provenance": "observed" },
+            { "name": "inferenceRegion", "provenance": "observed" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-asa-boolean-filter",
+      "category": "安全检测 · 布尔过滤树",
+      "titleZh": "Cisco ASA 日志配置篡改（IN 集合 + NOT 排除 + 带参宏）",
+      "titleEn": "Cisco ASA Logging Tampering (IN lists + NOT exclusion + parameterized macros)",
+      "summaryZh": "展示 search 阶段中 IN、隐式 AND、NOT IN 的完整过滤树（直观区分保留与被过滤条件）以及带参数宏 `security_content_ctime(1)` 展开。",
+      "summaryEn": "Demonstrates search IN lists, NOT IN exclusions, Keep vs Excluded filter tree, and parameterized macro expansion.",
+      "spl": "`cisco_asa` message_id IN (111008, 111010) command=\"logging *\" command IN (\"*asdm*\", \"*console*\", \"*history*\", \"*monitor*\", \"*trap*\") NOT command IN (\"*notifications*\", \"*informational*\", \"*debugging*\")\n| fillnull value=\"unknown\" user src_ip\n| stats count earliest(_time) AS firstTime latest(_time) AS lastTime values(user) AS user values(command) AS command values(src_ip) AS src_ip BY host\n| `security_content_ctime(firstTime)`\n| `security_content_ctime(lastTime)`",
+      "macrosConf": "[cisco_asa]\ndefinition = index=network sourcetype=cisco:asa\n\n[security_content_ctime(1)]\nargs = field\ndefinition = convert timeformat=\"%Y-%m-%dT%H:%M:%S\" ctime($field$)\n",
+      "indexCatalog": [
+        {
+          "id": "network::cisco:asa",
+          "index": "network",
+          "sourcetype": "cisco:asa",
+          "updatedAt": "2026-12-05T00:00:00Z",
+          "fields": [
+            { "name": "message_id", "provenance": "observed" },
+            { "name": "command", "provenance": "observed" },
+            { "name": "user", "provenance": "observed" },
+            { "name": "src_ip", "provenance": "observed" },
+            { "name": "host", "provenance": "observed" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sec-guestshell-nested-where",
+      "category": "安全检测 · 嵌套条件树",
+      "titleZh": "Cisco IOS XE GuestShell 激活与销毁关联（(OR) AND (OR) 过滤树）",
+      "titleEn": "Cisco IOS XE GuestShell Activation & Destroy Correlation",
+      "summaryZh": "展示 stats 汇总多值事件类型后，通过两层嵌套 (A OR B OR C) AND (D OR E OR F) 精准判定完整攻击链。",
+      "summaryEn": "Correlates activation and teardown signals using nested (OR) AND (OR) predicates in where.",
+      "spl": "`cisco_ios` facility IN (\"HA_EM\", \"VMAN\", \"IM\", \"AAA\") mnemonic IN (\"LOG\", \"ACTIVATION_STATE\", \"IOX_INST_INFO\")\n| eval dest = coalesce(host, dvc, \"unknown\")\n| eval event_type = case(like(message_text, \"%guestshell enable%\"), \"enable_cmd\", like(message_text, \"%guestshell destroy%\"), \"destroy_cmd\", like(message_text, \"%Successfully activated%\"), \"activated\", like(message_text, \"%Destroying virtual%\"), \"destroying\", true(), \"other\")\n| bin _time span=30m\n| stats count min(_time) AS firstTime max(_time) AS lastTime values(event_type) AS event_types BY _time dest\n| where (mvfind(event_types, \"activated\") >= 0 OR mvfind(event_types, \"enable_cmd\") >= 0) AND (mvfind(event_types, \"destroying\") >= 0 OR mvfind(event_types, \"destroy_cmd\") >= 0)\n| `security_content_ctime(firstTime)`",
+      "macrosConf": "[cisco_ios]\ndefinition = index=network sourcetype=cisco:ios\n\n[security_content_ctime(1)]\nargs = field\ndefinition = convert timeformat=\"%Y-%m-%dT%H:%M:%S\" ctime($field$)\n",
+      "indexCatalog": []
+    },
+    {
+      "id": "debug-root-cause-cascade",
+      "category": "排错演示 · 根因折叠",
+      "titleZh": "复杂排错场景：未定义宏 + 上游字段丢失 + 多项性能告警",
+      "titleEn": "Complex Debugging: Unexpanded Macro + Dropped Field + Performance Bottlenecks",
+      "summaryZh": "模拟一次产生十余条诊断的真实排错场景，演示根因归并折叠、节点红色角标与点击三向联动定位。",
+      "summaryEn": "Produces 10+ issues to showcase root-cause diagnostic grouping, stage badges, and 3-way click sync.",
+      "spl": "`missing_endpoint_macro` CommandLine=\"*powershell*\"\n| rex field=CommandLine \"-enc\\s+(?<b64_payload>[A-Za-z0-9+/=]+)\"\n| mvexpand tags\n| where risk_level >= 3 AND isnotnull(b64_payload)\n| stats count AS hits values(b64_payload) AS payloads BY src_host user\n| eval alert_summary = user . \" ran \" . CommandLine\n| join user [search index=identity sourcetype=ad_users]\n| sort 0 - hits\n| table *",
+      "macrosConf": "[known_example_macro]\ndefinition = index=main\n",
+      "indexCatalog": [
+        {
+          "id": "endpoint::sysmon",
+          "index": "endpoint",
+          "sourcetype": "sysmon",
+          "updatedAt": "2026-12-05T00:00:00Z",
+          "fields": [
+            { "name": "host", "provenance": "observed" },
+            { "name": "user", "provenance": "observed" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "perf-before-after",
+      "category": "性能优化 · 反模式诊断",
+      "titleZh": "慢查询优化示例：index=* + 前置通配 + mvexpand + join + table *",
+      "titleEn": "Slow Query Anti-Patterns: index=*, Leading Wildcard, Early mvexpand, join, table *",
+      "summaryZh": "集中展示 Splunk 静态优化器无法自动消除的五大真实性能瓶颈，并展示 local/limits.conf 覆盖如何影响限额告警。",
+      "summaryEn": "Demonstrates major real performance bottlenecks that Splunk's optimizer cannot rewrite automatically.",
+      "spl": "index=* uri=\"*admin*\" status!=200\n| mvexpand response_headers\n| where status >= 500 OR latency_ms > 2000\n| join client_ip [search index=threat_intel | fields client_ip threat_score]\n| sort 0 - latency_ms\n| table *",
+      "macrosConf": "",
+      "indexCatalog": []
+    },
+    {
+      "id": "ops-tstats-acceleration",
+      "category": "运维监控 · 高速聚合",
+      "titleZh": "Splunk 集群索引量监控（tstats + timechart 高速写法）",
+      "titleEn": "Splunk Indexer Volume Monitoring (tstats + timechart)",
+      "summaryZh": "参考 SplunkAdmins 最佳实践：用 tstats 直接读 TSIDX 统计各索引与日志源吞吐，零原始事件扫描。",
+      "summaryEn": "Best-practice IT ops pattern using tstats directly over TSIDX metadata.",
+      "spl": "| tstats count AS event_count WHERE index=_internal sourcetype=splunkd earliest=-24h@h latest=now BY _time host span=15m\n| eval events_per_sec = round(event_count / 900, 2)\n| where events_per_sec > 50\n| stats avg(events_per_sec) AS avg_eps max(events_per_sec) AS peak_eps BY host\n| sort - peak_eps\n| head 20",
+      "macrosConf": "",
+      "indexCatalog": []
+    },
+    {
+      "id": "dashboard-token-chain",
+      "category": "仪表盘 · Dashboard Token",
+      "titleZh": "Dashboard Studio 带 $token|s$ 占位符与动态时间范围查询",
+      "titleEn": "Dashboard Studio Query with $token|s$ Filters & Time Tokens",
+      "summaryZh": "验证 Dashboard Studio / Simple XML 常见的 $token$、$token|s$、$global_time.earliest$ 占位符可平滑解析，不再误报管道断裂。",
+      "summaryEn": "Validates Dashboard Studio $token$, $token|s$, and $global_time.earliest$ placeholders cleanly.",
+      "spl": "index=$selected_index$ sourcetype=$selected_sourcetype|s$ host=$host_filter|s$ earliest=$global_time.earliest$ latest=$global_time.latest$\n| eval error_flag = if(status >= 500, 1, 0)\n| bin _time span=5m\n| stats count AS total sum(error_flag) AS errors avg(response_ms) AS avg_ms BY _time service\n| eval error_rate = round((errors / total) * 100, 2)\n| where error_rate >= 1 OR avg_ms > 800\n| table _time service total errors error_rate avg_ms",
+      "macrosConf": "",
+      "indexCatalog": []
+    },
+    {
+      "id": "lineage-field-provenance",
+      "category": "字段谱系 · 端到端溯源",
+      "titleZh": "多阶段字段溯源：spath → rex → eval → lookup → stats → rename",
+      "titleEn": "End-to-End Field Provenance: spath → rex → eval → lookup → stats → rename",
+      "summaryZh": "点击最终结果中的任意输出字段，立即高亮追溯它从原始 JSON 载荷经过正则、计算、维表补全与聚合的完整血缘链路。",
+      "summaryEn": "Click any final output column to trace its exact lineage back to raw JSON, regex, eval, lookup, and stats origins.",
+      "spl": "index=app_logs sourcetype=gateway:json status>=400\n| spath input=_raw path=request.user_id output=uid\n| rex field=uri \"/api/v(?<api_ver>\\d+)/(?<endpoint>[^/?]+)\"\n| eval is_timeout = if(status == 504 OR latency_ms > 5000, 1, 0)\n| lookup service_owners.csv endpoint OUTPUT team tier\n| fillnull value=\"unassigned\" team tier\n| stats count AS err_cnt sum(is_timeout) AS timeouts dc(uid) AS affected_users BY team endpoint api_ver\n| rename err_cnt AS total_errors\n| sort - total_errors",
+      "macrosConf": "",
+      "indexCatalog": [
+        {
+          "id": "app_logs::gateway:json",
+          "index": "app_logs",
+          "sourcetype": "gateway:json",
+          "updatedAt": "2026-12-05T00:00:00Z",
+          "fields": [
+            { "name": "_raw", "provenance": "observed" },
+            { "name": "status", "provenance": "observed" },
+            { "name": "uri", "provenance": "observed" },
+            { "name": "latency_ms", "provenance": "observed" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "precedence-trap-demo",
+      "category": "布尔陷阱 · 优先级对比",
+      "titleZh": "search 与 where 优先级陷阱对照（NOT > OR > AND vs NOT > AND > OR）",
+      "titleEn": "Precedence Contrast: search (NOT > OR > AND) vs where (NOT > AND > OR)",
+      "summaryZh": "在过滤树面板依次点击第 1 段 search 和第 2 段 where，直观看到同样顺序的 AND/OR 在两条命令里解析出的完全不同的树形结构。",
+      "summaryEn": "Click Stage 1 (search) and Stage 2 (where) in the Filter Tree panel to compare their opposite boolean parse trees side by side.",
+      "spl": "index=firewall action=blocked src_zone=dmz OR src_zone=untrust NOT dest_port=443\n| where action == \"blocked\" AND bytes_out > 10000 OR severity == \"critical\" AND NOT cidrmatch(\"10.0.0.0/8\", dest_ip)\n| stats count sum(bytes_out) AS total_bytes BY src_ip dest_ip action\n| sort - total_bytes",
+      "macrosConf": "",
+      "indexCatalog": []
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to publish (e.g. v1.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        working-directory: typescript
+        run: npm install
+
+      - name: Verify Splunk 10.0 official reconciliation
+        working-directory: typescript
+        run: npm run audit:official -- --strict
+
+      - name: Build all packages
+        working-directory: typescript
+        run: npm run build
+
+      - name: Run full test suite
+        working-directory: typescript
+        run: npm test
+
+      - name: Package release assets
+        run: |
+          mkdir -p release-assets
+          cp typescript/runtime/dist/spl-validator.cjs release-assets/spl-validator.cjs
+          cp typescript/runtime/python/spl_validator_client.py release-assets/spl_validator_client.py
+          cp typescript/workbench/dist/app/index.html release-assets/spl-studio.html
+          cp typescript/workbench/dist/spl-workbench.autoloader.js release-assets/spl-workbench.autoloader.js
+          cp typescript/workbench/dist/spl-workbench.css release-assets/spl-workbench.css
+          (cd typescript/extension/dist && zip -r ../../../release-assets/spl-validator-mv3-extension.zip .)
+
+      - name: Extract release notes
+        id: notes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const tag = process.env.TAG;
+            const md = fs.existsSync("CHANGELOG.md") ? fs.readFileSync("CHANGELOG.md", "utf8") : "";
+            const sections = md.split(/\r?\n(?=##\s+)/);
+            const heading = `## ${tag}`;
+            const hit = sections.find((s) => s === heading || s.startsWith(heading + "\n") || s.startsWith(heading + " "));
+            fs.writeFileSync("release-notes.md", (hit ? hit.trim() : `Release ${tag}`) + "\n");
+          '
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG" \
+            release-assets/* \
+            --title "SPL Validator $TAG" \
+            --notes-file release-notes.md

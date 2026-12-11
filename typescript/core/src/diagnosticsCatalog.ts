@@ -235,13 +235,13 @@ function translateIssueZh(issue: ValidationIssue): { title: string; problem: str
             : message.toLowerCase().includes("join")
               ? "默认 type=inner 只保留主搜索与子搜索同时命中的记录。"
               : message.toLowerCase().includes("filter")
-                ? "不满足当前条件的事件会在此阶段被移除，请点击『过滤树』查看保留与排除明细。"
+                ? "不满足当前条件的事件会在此阶段被移除，可打开『过滤全景』核对保留与排除明细。"
                 : "请结合上下游字段确认该命令的过滤或空值处理是否符合预期。",
           suggestion: message.includes("BY")
             ? "如需保留空值记录，请在聚合前添加 | fillnull value=\"unknown\"。"
             : message.toLowerCase().includes("join")
               ? "如需保留全部主搜索记录请显式指定 type=left，或改用 lookup / stats。"
-              : "可点击顶部『过滤树』核对被过滤掉的条件分支。",
+              : "点击顶部『过滤全景』核对被过滤掉的条件分支。",
         };
       }
       return { title: message.slice(0, 60), problem: message, suggestion };

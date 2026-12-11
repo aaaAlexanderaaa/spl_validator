@@ -61,7 +61,8 @@ await esbuild.build({
 const styles1 = /export const WORKBENCH_CSS = `([\s\S]*)`;/.exec(fs.readFileSync(path.join(root, 'src', 'styles.ts'), 'utf8'))?.[1] ?? '';
 const styles2 = /export const WORKBENCH_EXTRA_CSS = `([\s\S]*)`;/.exec(fs.readFileSync(path.join(root, 'src', 'stylesExtra.ts'), 'utf8'))?.[1] ?? '';
 const styles3 = /export const WORKBENCH_TOPOLOGY_CSS = `([\s\S]*)`;/.exec(fs.readFileSync(path.join(root, 'src', 'stylesTopology.ts'), 'utf8'))?.[1] ?? '';
-fs.writeFileSync(path.join(dist, 'spl-workbench.css'), `${styles1.trim()}\n${styles2.trim()}\n${styles3.trim()}\n`);
+const styles4 = /export const WORKBENCH_REF_CSS = `([\s\S]*)`;/.exec(fs.readFileSync(path.join(root, 'src', 'stylesRef.ts'), 'utf8'))?.[1] ?? '';
+fs.writeFileSync(path.join(dist, 'spl-workbench.css'), `${styles1.trim()}\n${styles2.trim()}\n${styles3.trim()}\n${styles4.trim()}\n`);
 
 // 6. Build calm full-viewport daylight SPL Studio HTML (zero duplicated outer header, zero preset wall)
 const fullBundleCode = fs.readFileSync(path.join(dist, 'spl-workbench-full.global.js'), 'utf8');

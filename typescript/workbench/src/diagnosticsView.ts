@@ -1,6 +1,7 @@
-// Role: Code-free root-cause diagnostics navigator, deep performance optimization advisor, 3-way click sync, and AutoFix diff view.
+// Role: Compact IDE-style single-row Problems & Optimization tray with click-to-jump, on-demand detail expansion, and inline AutoFix diff.
 import { applyFixes, buildUnifiedDiff, groupDiagnosticsByRootCause } from "@spl-validator/core";
 import type {
+  DiagnosticCategory,
   DiagnosticGroup,
   Locale,
   OptimizationAdvice,
@@ -28,6 +29,26 @@ export interface DiagnosticsPanelOptions {
 
 type FilterKey = "all" | "error" | "field_macro" | "perf" | "semantic_limit";
 
+const SHORT_CAT_ZH: Record<DiagnosticCategory, string> = {
+  syntax: "语法",
+  macro: "宏",
+  field: "字段",
+  semantic: "语义",
+  limit: "限额",
+  lookup: "表头",
+  style: "写法",
+};
+
+const SHORT_CAT_EN: Record<DiagnosticCategory, string> = {
+  syntax: "Syntax",
+  macro: "Macro",
+  field: "Field",
+  semantic: "Sem",
+  limit: "Limit",
+  lookup: "Lkp",
+  style: "Style",
+};
+
 export function renderDiagnosticsPanel(
   container: HTMLElement,
   spl: string,
@@ -39,73 +60,81 @@ export function renderDiagnosticsPanel(
   const opts = result.optimizations ?? [];
   const fixes = result.fixes ?? [];
   let activeFilter: FilterKey = "all";
+  let showDiff = false;
+  const expanded = new Set<string>();
 
-  const impactLabel = (imp: OptimizationAdvice["impact"]) =>
+  const shortCat = (cat: DiagnosticCategory) => (isZh ? SHORT_CAT_ZH[cat] : SHORT_CAT_EN[cat]);
+
+  const impactTag = (imp: OptimizationAdvice["impact"]) =>
     isZh
-      ? imp === "high"
-        ? "高收益优化"
-        : imp === "medium"
-          ? "中收益优化"
-          : "可读性建议"
-      : imp === "high"
-        ? "High Impact"
-        : imp === "medium"
-          ? "Medium Impact"
-          : "Low Impact";
+      ? imp === "high" ? "高优" : imp === "medium" ? "优化" : "建议"
+      : imp === "high" ? "High" : imp === "medium" ? "Perf" : "Tip";
 
-  const renderGroupCard = (g: DiagnosticGroup, idx: number): string => {
+  const renderGroupRow = (g: DiagnosticGroup, idx: number): string => {
     const r = g.root;
-    const posText = isZh
-      ? `第 ${r.start.line} 行 · 列 ${r.start.column}${r.stageIndex >= 0 ? ` · 第 ${r.stageIndex + 1} 步` : ""}`
-      : `Ln ${r.start.line}, Col ${r.start.column}${r.stageIndex >= 0 ? ` · Stage ${r.stageIndex + 1}` : ""}`;
-
-    const childrenHtml = g.children.length
-      ? `<details class="wb-cascade">` +
-        `<summary>${escHtml(g.rootCauseReason ?? (isZh ? `展开 ${g.children.length} 条相关提示` : `Show ${g.children.length} related items`))}</summary>` +
-        `<div class="wb-cascade-list">` +
-        g.children
-          .map(
-            (ch, ci) =>
-              `<div class="wb-cascade-item" data-jump-group="${idx}" data-jump-child="${ci}" tabindex="0">` +
-              `<span class="wb-cat-pill">${escHtml(ch.categoryLabel)}</span>` +
-              `<span>${escHtml(ch.title)}</span>` +
-              `<span class="wb-pos">${isZh ? `第 ${ch.start.line} 行` : `Ln ${ch.start.line}`}</span>` +
-              `</div>`,
-          )
-          .join("") +
-        `</div></details>`
+    const key = `g-${idx}`;
+    const isOpen = expanded.has(key);
+    const extraCnt = g.children.length
+      ? `<span class="pr-more-pill">+${g.children.length}</span>`
+      : "";
+    const detailHtml = isOpen
+      ? `<div class="pr-detail">` +
+        (r.problem && r.problem !== r.title ? `<div class="pr-detail-line">${escHtml(r.problem)}</div>` : "") +
+        (r.suggestion ? `<div class="pr-detail-sug"><strong>${isZh ? "处理：" : "Fix: "}</strong>${escHtml(r.suggestion)}</div>` : "") +
+        (g.children.length
+          ? `<div class="pr-children">` +
+            g.children
+              .map(
+                (ch, ci) =>
+                  `<button type="button" class="pr-child-chip" data-jump-group="${idx}" data-jump-child="${ci}">` +
+                  `<span>${escHtml(ch.title)}</span><span class="wb-pos">L${ch.start.line}</span>` +
+                  `</button>`,
+              )
+              .join("") +
+            `</div>`
+          : "") +
+        `</div>`
       : "";
 
     return (
-      `<article class="wb-issue wb-issue--clickable" data-sev="${r.severity}" data-jump-group="${idx}" tabindex="0">` +
-      `<div class="wb-issue-head">` +
-      `<span class="wb-cat-pill" data-sev="${r.severity}">${escHtml(r.categoryLabel)}</span>` +
-      `<span class="wb-issue-title">${escHtml(r.title)}</span>` +
-      `<span class="wb-pos">${escHtml(posText)}</span>` +
+      `<div class="pr-item${isOpen ? " is-open" : ""}" data-sev="${r.severity}">` +
+      `<div class="pr-row" data-jump-group="${idx}" data-toggle-key="${key}" role="button" tabindex="0" aria-expanded="${isOpen}">` +
+      `<span class="pr-dot pr-dot--${r.severity}" aria-hidden="true"></span>` +
+      `<span class="pr-tag" data-sev="${r.severity}">${escHtml(shortCat(r.category))}</span>` +
+      `<span class="pr-title" title="${escHtml(r.title)}">${escHtml(r.title)}</span>` +
+      `${extraCnt}` +
+      `<span class="pr-loc">L${r.start.line}</span>` +
+      `<span class="pr-chev" aria-hidden="true">${isOpen ? "▾" : "▸"}</span>` +
       `</div>` +
-      `<div class="wb-issue-body">${escHtml(r.problem)}</div>` +
-      (r.suggestion
-        ? `<div class="wb-sug"><strong>${isZh ? "建议：" : "Suggestion: "}</strong>${escHtml(r.suggestion)}</div>`
-        : "") +
-      childrenHtml +
-      `</article>`
+      `${detailHtml}` +
+      `</div>`
     );
   };
 
-  const renderOptCard = (o: OptimizationAdvice, idx: number): string => {
-    const posText = isZh
-      ? `第 ${o.start.line} 行 · 第 ${o.stageIndex + 1} 步`
-      : `Ln ${o.start.line} · Stage ${o.stageIndex + 1}`;
+  const renderOptRow = (o: OptimizationAdvice, idx: number): string => {
+    const key = `o-${idx}`;
+    const isOpen = expanded.has(key);
+    const title = isZh ? o.titleZh : o.titleEn;
+    const problem = isZh ? o.problemZh : o.problemEn;
+    const sug = isZh ? o.suggestionZh : o.suggestionEn;
+    const detailHtml = isOpen
+      ? `<div class="pr-detail">` +
+        (problem && problem !== title ? `<div class="pr-detail-line">${escHtml(problem)}</div>` : "") +
+        `<div class="pr-detail-sug"><strong>${isZh ? "建议：" : "Action: "}</strong>${escHtml(sug)}</div>` +
+        `</div>`
+      : "";
+
     return (
-      `<article class="wb-issue wb-issue--clickable wb-issue--opt" data-impact="${o.impact}" data-jump-opt="${idx}" tabindex="0">` +
-      `<div class="wb-issue-head">` +
-      `<span class="wb-cat-pill wb-cat-pill--perf" data-impact="${o.impact}">${escHtml(impactLabel(o.impact))}</span>` +
-      `<span class="wb-issue-title">${escHtml(isZh ? o.titleZh : o.titleEn)}</span>` +
-      `<span class="wb-pos">${escHtml(posText)}</span>` +
+      `<div class="pr-item pr-item--opt${isOpen ? " is-open" : ""}" data-impact="${o.impact}">` +
+      `<div class="pr-row" data-jump-opt="${idx}" data-toggle-key="${key}" role="button" tabindex="0" aria-expanded="${isOpen}">` +
+      `<span class="pr-dot pr-dot--opt" data-impact="${o.impact}" aria-hidden="true"></span>` +
+      `<span class="pr-tag pr-tag--perf" data-impact="${o.impact}">${escHtml(impactTag(o.impact))}</span>` +
+      `<span class="pr-title" title="${escHtml(title)}">${escHtml(title)}</span>` +
+      `<span class="pr-loc">L${o.start.line}</span>` +
+      `<span class="pr-chev" aria-hidden="true">${isOpen ? "▾" : "▸"}</span>` +
       `</div>` +
-      `<div class="wb-issue-body">${escHtml(isZh ? o.problemZh : o.problemEn)}</div>` +
-      `<div class="wb-sug"><strong>${isZh ? "优化做法：" : "Action: "}</strong>${escHtml(isZh ? o.suggestionZh : o.suggestionEn)}</div>` +
-      `</article>`
+      `${detailHtml}` +
+      `</div>`
     );
   };
 
@@ -119,43 +148,44 @@ export function renderDiagnosticsPanel(
     });
     const showOpts = activeFilter === "all" || activeFilter === "perf";
 
+    const errCnt = groups.filter((g) => g.root.severity === "error").length;
+    const fmCnt = groups.filter((g) => g.root.category === "field" || g.root.category === "macro" || g.root.category === "lookup").length;
+    const slCnt = groups.filter((g) => g.root.category === "semantic" || g.root.category === "limit").length;
+
     const filterButtons: Array<{ key: FilterKey; label: string; count: number }> = [
       { key: "all", label: isZh ? "全部" : "All", count: groups.length + opts.length },
-      { key: "error", label: isZh ? "语法错误" : "Errors", count: groups.filter((g) => g.root.severity === "error").length },
-      { key: "perf", label: isZh ? "性能优化" : "Performance", count: opts.length },
-      {
-        key: "field_macro",
-        label: isZh ? "字段与宏" : "Fields & Macros",
-        count: groups.filter((g) => g.root.category === "field" || g.root.category === "macro" || g.root.category === "lookup").length,
-      },
-      {
-        key: "semantic_limit",
-        label: isZh ? "语义与限额" : "Semantics & Limits",
-        count: groups.filter((g) => g.root.category === "semantic" || g.root.category === "limit").length,
-      },
+      ...(errCnt > 0 || activeFilter === "error" ? [{ key: "error" as const, label: isZh ? "错误" : "Errors", count: errCnt }] : []),
+      ...(opts.length > 0 || activeFilter === "perf" ? [{ key: "perf" as const, label: isZh ? "优化" : "Perf", count: opts.length }] : []),
+      ...(fmCnt > 0 || activeFilter === "field_macro" ? [{ key: "field_macro" as const, label: isZh ? "字段/宏" : "Fields", count: fmCnt }] : []),
+      ...(slCnt > 0 || activeFilter === "semantic_limit" ? [{ key: "semantic_limit" as const, label: isZh ? "语义/限额" : "Semantics", count: slCnt }] : []),
     ];
 
-    const fixHtml = (() => {
-      if (!fixes.length) return "";
+    const fixBarHtml = fixes.length
+      ? `<div class="wb-controls">` +
+        `<button type="button" class="wb-btn wb-btn--ghost" data-action="toggle-diff" aria-pressed="${showDiff}">${isZh ? (showDiff ? "收起 Diff" : "Diff") : showDiff ? "Hide Diff" : "Diff"}</button>` +
+        `<button type="button" class="wb-btn wb-btn--primary" data-action="apply-fix">${isZh ? `一键修复 (${fixes.length})` : `AutoFix (${fixes.length})`}</button>` +
+        `</div>`
+      : "";
+
+    const diffHtml = (() => {
+      if (!fixes.length || !showDiff) return "";
       const outcome = applyFixes(spl, fixes);
       const diff = buildUnifiedDiff(spl, outcome.fixedSpl);
       return (
-        `<details class="wb-fix-box">` +
-        `<summary class="wb-editor-bar" style="cursor:pointer;margin-bottom:0">` +
-        `<span class="wb-label" style="color:var(--spl-accent)">${isZh ? `▸ 一键自动修复（${fixes.length} 处可执行改写 · 点击查看 Diff）` : `▸ AutoFix (${fixes.length} safe edits · click for diff)`}</span>` +
-        `<button type="button" class="wb-btn wb-btn--primary" data-action="apply-fix">${isZh ? "应用修复" : "Apply AutoFix"}</button>` +
-        `</summary>` +
-        `<div class="wb-diff" style="margin-top:8px">` +
+        `<div class="wb-diff" style="margin:6px 10px 0">` +
         diff
           .map((line) => {
             const pfx = line.kind === "add" ? "+ " : line.kind === "remove" ? "- " : "  ";
             return `<div class="wb-diff-line" data-kind="${line.kind}">${escHtml(pfx + line.text)}</div>`;
           })
           .join("") +
-        `</div>` +
-        `</details>`
+        `</div>`
       );
     })();
+
+    const listRows =
+      (filteredGroups.length ? filteredGroups.map((g) => renderGroupRow(g, groups.indexOf(g))).join("") : "") +
+      (showOpts && opts.length ? opts.map((o, i) => renderOptRow(o, i)).join("") : "");
 
     container.innerHTML =
       `<div class="wb-diag-bar">` +
@@ -163,23 +193,15 @@ export function renderDiagnosticsPanel(
       filterButtons
         .map(
           (b) =>
-            `<button type="button" class="wb-chip" data-diag-filter="${b.key}" aria-pressed="${activeFilter === b.key}">${escHtml(b.label)} (${b.count})</button>`,
+            `<button type="button" class="wb-chip" data-diag-filter="${b.key}" aria-pressed="${activeFilter === b.key}">${escHtml(b.label)} ${b.count}</button>`,
         )
         .join("") +
       `</div>` +
-      `<span class="wb-pos">${isZh ? "点击任意条目即可定位源码与拓扑节点" : "Click to jump to line & topology node"}</span>` +
+      `${fixBarHtml}` +
       `</div>` +
-      `<div style="padding:10px 12px;display:flex;flex-direction:column;gap:9px">` +
-      fixHtml +
-      `<div class="wb-issue-list">` +
-      (filteredGroups.length
-        ? filteredGroups.map((g) => renderGroupCard(g, groups.indexOf(g))).join("")
-        : "") +
-      (showOpts && opts.length ? opts.map((o, i) => renderOptCard(o, i)).join("") : "") +
-      (!filteredGroups.length && !(showOpts && opts.length)
-        ? `<div class="wb-empty">${isZh ? "当前筛选下无问题或优化建议。" : "No diagnostics or optimization notices in this filter."}</div>`
-        : "") +
-      `</div>` +
+      `${diffHtml}` +
+      `<div class="pr-list">` +
+      (listRows || `<div class="wb-empty" style="padding:12px">${isZh ? "无问题或优化提醒" : "No issues in this filter"}</div>`) +
       `</div>`;
 
     container.querySelectorAll<HTMLButtonElement>("[data-diag-filter]").forEach((btn) => {
@@ -193,48 +215,55 @@ export function renderDiagnosticsPanel(
       options.onSelectTarget?.({ start: d.start, end: d.end, stageIndex: d.stageIndex, title: d.title });
     };
 
-    container.querySelectorAll<HTMLElement>("[data-jump-group]").forEach((el) => {
-      const handler = (e: Event) => {
-        if ((e.target as Element)?.closest("summary")) return;
-        const gIdx = Number(el.dataset.jumpGroup);
-        const cIdxAttr = el.dataset.jumpChild;
-        const grp = groups[gIdx];
-        if (!grp) return;
-        e.stopPropagation();
-        if (cIdxAttr !== undefined) {
-          const ch = grp.children[Number(cIdxAttr)];
-          if (ch) fireTarget(ch);
-        } else {
-          fireTarget(grp.root);
-        }
+    const toggleRow = (key: string) => {
+      if (expanded.has(key)) expanded.delete(key);
+      else expanded.add(key);
+      draw();
+    };
+
+    container.querySelectorAll<HTMLElement>(".pr-row[data-jump-group]").forEach((el) => {
+      const handle = () => {
+        const grp = groups[Number(el.dataset.jumpGroup)];
+        if (grp) fireTarget(grp.root);
+        if (el.dataset.toggleKey) toggleRow(el.dataset.toggleKey);
       };
-      el.addEventListener("click", handler);
+      el.addEventListener("click", handle);
       el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handler(e);
-        }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handle(); }
       });
     });
 
-    container.querySelectorAll<HTMLElement>("[data-jump-opt]").forEach((el) => {
-      const handler = () => {
-        const o = opts[Number(el.dataset.jumpOpt)];
-        if (!o) return;
-        options.onSelectTarget?.({
-          start: o.start,
-          end: o.end,
-          stageIndex: o.stageIndex,
-          title: isZh ? o.titleZh : o.titleEn,
-        });
-      };
-      el.addEventListener("click", handler);
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          handler();
-        }
+    container.querySelectorAll<HTMLElement>(".pr-child-chip[data-jump-child]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const grp = groups[Number(el.dataset.jumpGroup)];
+        const ch = grp?.children[Number(el.dataset.jumpChild)];
+        if (ch) fireTarget(ch);
       });
+    });
+
+    container.querySelectorAll<HTMLElement>(".pr-row[data-jump-opt]").forEach((el) => {
+      const handle = () => {
+        const o = opts[Number(el.dataset.jumpOpt)];
+        if (o) {
+          options.onSelectTarget?.({
+            start: o.start,
+            end: o.end,
+            stageIndex: o.stageIndex,
+            title: isZh ? o.titleZh : o.titleEn,
+          });
+        }
+        if (el.dataset.toggleKey) toggleRow(el.dataset.toggleKey);
+      };
+      el.addEventListener("click", handle);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handle(); }
+      });
+    });
+
+    container.querySelector('[data-action="toggle-diff"]')?.addEventListener("click", () => {
+      showDiff = !showDiff;
+      draw();
     });
 
     container.querySelector('[data-action="apply-fix"]')?.addEventListener("click", (e) => {

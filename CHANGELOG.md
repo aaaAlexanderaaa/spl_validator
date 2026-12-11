@@ -1,29 +1,23 @@
 # Changelog
 
-All notable changes to this project are documented here.
+## v1.0.0
 
-## Unreleased
+First complete TypeScript single-core release (`@spl-validator/core`, `@spl-validator/runtime`, `@spl-validator/workbench`, and standalone MV3 extension) with full Splunk Enterprise 10.0.1 parity.
 
-### Added
+### Core Engine (`@spl-validator/core`)
+- Official Splunk 10.0.1 registry compiled from `data/registry/*.json` (161 core commands, 20 BNF aliases, 3 built-in packs, 155 eval/stats functions, `limits.conf` thresholds) with strict zero-drift audit (`npm run audit:official -- --strict`).
+- Real nested/parameterized backtick macro expansion (`macros.conf` + `| rest ... | tojson` import) with exact original source-span remapping and macro-aware deterministic AutoFix rewrites.
+- Full `default + local` `.conf` INI layering (`limits.conf`, `macros.conf`, `props.conf`, `commands.conf`), Dashboard `$token$` / `$token|s$` tolerance, and index field catalog capture.
+- Robust complex SPL parsing: Splunk inline `` ```...``` `` comment preservation and clause attachment, dotted-field `IN` / `NOT IN`, CIDR values, single-quoted field references in `where` / `eval` (`json_object(...)`, `match(...)`), and accurate field lineage (`LIN001`) + sequential `eval` / `lookup` / `tstats` tracking.
+- Chinese-first plain-language root-cause diagnostics (`zh-CN` default + `EN` toggle) and deep performance optimizer.
 
-- Command registry entries for common Splunk features used in real content: **mstats**, **mcatalog**, **mpreview**, **mcollect**, MLTK-style **apply** / **fit** / **summary** / **listmodels** / **deletemodel** / **experiment**, **sample**, **walklex**, and Splunkbase **cyberchef** (see `spl_validator/src/registry/commands.py`).
-- `docs/scalability.md`: complexity and throughput notes for operators.
-- `docs/security_content_23_invalid_analysis.md`: manual review of each strict-mode invalid detection in a sample `security_content` clone.
+### Dual-Mode Runtime (`@spl-validator/runtime`)
+- Single-file `spl-validator.cjs` CLI supporting one-shot validation (`json`/`text`), `--fix`/`--diff`, save-time & `macros.conf` reverse-impact hooks, `batch` scanning (`json`/`markdown`/`sarif` 2.1.0), lazy stdio NDJSON `worker` + zero-dependency Python stdlib client (`spl_validator_client.py`), and Node 22 SEA packaging.
 
-### Added (earlier in this branch)
-
-- SPL function registry metadata: categories, syntax strings, eval/stats command hints (`spl_validator/src/registry/functions.py`).
-- **SPL023**: unknown function name (eval/where and stats aggregations). Arity issues remain **SPL020**; wrong eval/stats context remains **SPL021**.
-- `tools/scan_external_detections.py`: batch-validate YAML `search` fields (e.g. `splunk/security_content`), **`strict=True` by default**; **`--loose`** for legacy behavior.
-- Optional pytest `tests/test_security_content_scan.py` when `SECURITY_CONTENT_ROOT` is set.
-- `docs/security_content_validation.md`: corpus scan notes.
-
-### Changed
-
-- **`validate_function_arity`**: no longer returns errors for unknown function names (handled as **SPL023** at call sites).
-- **`spl_validator.tools.validate_detections`**: defaults to **`strict=False`** again for API/CLI backward compatibility; use **`--strict`** for unknown-command-as-error behavior (same as the external security_content scanner’s default).
-
-### Compatibility notes
-
-- Integrations that treated **SPL020** as “unknown function” must switch to **SPL023** (message still contains `Unknown function`).
-- `validate(..., strict=False)` remains the **default** for `spl_validator.core.validate` (unchanged).
+### SPL Studio Workbench & MV3 Extension (`@spl-validator/workbench`, `@spl-validator/extension`)
+- Editor-First split layout powered by CodeMirror 6 (syntax highlighting, inline lint/AutoFix, hover docs, autocomplete, Original vs Expanded macro preview).
+- 1:1 readable vertical spatial topology canvas: parallel `eval` DAG fan-out & convergence, compact 2-column grid for large flat `eval`, structured 3-lane summary for complex `search`, single-color bidirectional field lineage ribbons, and vertical SVG export.
+- Unified **All-Stages Filter Overview (`全部过滤 · 全景`)** merging Scope, Must Match (with searchable collapsible large `IN` sets), and Exclusions across all stages with intact `NOT (A AND B)` blocks and preserved author `` ```comments``` ``, plus per-stage De Morgan Keep/Drop duality and 3-valued truth simulator.
+- Compact single-row expandable IDE Problems & Optimization tray with inline `Diff` and one-click AutoFix.
+- Wide Master-Detail Splunk 10.0 Reference Hub (161 commands + 155 functions + syntax traps + 10 real-world demos) with persistent global search, cross-tab hit counts, keyboard navigation, copy buttons, and direct `Insert into Editor` actions.
+- Zero-permission standalone MV3 Chromium extension and Markmap-style embeddable autoloader (`spl-workbench.autoloader.js` / `<spl-workbench>`).

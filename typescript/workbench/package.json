@@ -1,6 +1,6 @@
 {
   "name": "@spl-validator/workbench",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "main": "./dist/index.mjs",
   "module": "./dist/index.mjs",

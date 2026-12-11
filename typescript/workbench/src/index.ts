@@ -13,3 +13,4 @@ export { buildDisplayFilterTree, buildUnifiedFilterOverview, evaluateFilterTree,
 export { WORKBENCH_CSS } from "./styles.js";
 export { WORKBENCH_EXTRA_CSS } from "./stylesExtra.js";
 export { WORKBENCH_TOPOLOGY_CSS } from "./stylesTopology.js";
+export { WORKBENCH_REF_CSS } from "./stylesRef.js";

@@ -151,7 +151,7 @@ export const WORKBENCH_CSS = `
   border-top: 1px solid var(--spl-border); font-size: 11.5px;
 }
 .st-tray {
-  max-height: 360px; overflow-y: auto; border-top: 1px solid var(--spl-border); background: var(--spl-bg-surface);
+  max-height: 250px; overflow-y: auto; border-top: 1px solid var(--spl-border); background: var(--spl-bg-surface);
 }
 .st-tray[hidden] { display: none; }
 

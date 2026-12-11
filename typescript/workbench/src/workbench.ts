@@ -23,7 +23,7 @@ export type WorkbenchMode = "workbench" | "visualizer" | "compact";
 export type WorkbenchTab = "lineage" | "filters" | "diagnostics" | "macros" | "context" | "conf" | "reference";
 export type ReferenceRendererFn = (
   container: HTMLElement,
-  options: { locale: Locale; activeCommands: ReadonlySet<string>; initialSubTab?: "demos" | "commands" | "functions" | "grammar"; onLoadDemo: (demo: ReferenceDemoCase) => void },
+  options: { locale: Locale; activeCommands: ReadonlySet<string>; initialSubTab?: "demos" | "commands" | "functions" | "grammar"; onLoadDemo: (demo: ReferenceDemoCase) => void; onInsertSnippet?: (snippet: string) => void },
 ) => void;
 
 let globalReferenceRenderer: ReferenceRendererFn | null = null;
@@ -348,7 +348,9 @@ export class SplWorkbench {
   private syncTrayVisibility(): void {
     const tray = this.root.querySelector<HTMLElement>('[data-role="diag-tray"]');
     const btn = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-tray"]');
+    const qf = this.root.querySelector<HTMLButtonElement>('[data-action="quick-fix"]');
     if (tray) tray.hidden = !this.ui.showTray;
+    if (qf) qf.hidden = this.ui.showTray || !(this.lastResult.fixes?.length ?? 0);
     if (btn) btn.textContent = this.locale === "zh-CN" ? (this.ui.showTray ? "收起问题 ▾" : "问题面板 ▴") : this.ui.showTray ? "Hide ▾" : "Problems ▴";
   }
 
@@ -444,11 +446,14 @@ export class SplWorkbench {
   private renderDrawer(): void {
     renderStudioDrawer({
       root: this.root, locale: this.locale, activeDrawer: this.ui.activeDrawer, envSubTab: this.ui.envSubTab,
-      persisted: this.persisted, rawMacrosConf: this.rawMacrosConf, lastResult: this.lastResult,
-      referenceRenderer: this.referenceRenderer,
+      persisted: this.persisted, rawMacrosConf: this.rawMacrosConf, lastResult: this.lastResult, referenceRenderer: this.referenceRenderer,
       onSwitchEnvTab: (tab) => { this.ui.envSubTab = tab; this.renderDrawer(); },
       onUpdatePersisted: (next) => this.updatePersisted(next),
       onLoadDemo: (demo) => this.loadDemo(demo),
+      onInsertSnippet: (snip) => {
+        if (this.ui.showMacroExpanded) { this.ui.showMacroExpanded = false; this.syncMacroViewTabs(); this.editor?.setReadOnly(false); this.editor?.setValue(this.spl); }
+        this.ui.activeDrawer = null; this.renderDrawer(); this.editor?.insertSnippet(snip);
+      },
     });
   }
 
@@ -463,37 +468,20 @@ export class SplWorkbench {
     if (this.destroyed) return;
     const res = this.runValidate();
     this.lastResult = res;
-    updateStudioChrome(this.root, res, this.locale, () => {
-      this.ui.showTray = !this.ui.showTray;
-      this.syncTrayVisibility();
-    });
+    updateStudioChrome(this.root, res, this.locale, () => { this.ui.showTray = !this.ui.showTray; this.syncTrayVisibility(); });
     this.syncMacroViewTabs();
     this.syncTrayVisibility();
     if (!this.ui.showMacroExpanded) this.editor?.refreshLint();
-
     this.renderSvgDiagram();
     if (this.ui.showFilterSheet) this.renderFilterPanel();
-
     const trayEl = this.root.querySelector<HTMLElement>('[data-role="diag-tray"]');
     if (trayEl) {
-      renderDiagnosticsPanel(trayEl, this.spl, res, {
-        locale: this.locale,
-        onApplyFix: (fixed) => this.setSpl(fixed),
-        onSelectTarget: (t) => this.highlightTarget(t.start, t.end, t.stageIndex),
-      });
+      renderDiagnosticsPanel(trayEl, this.spl, res, { locale: this.locale, onApplyFix: (fixed) => this.setSpl(fixed), onSelectTarget: (t) => this.highlightTarget(t.start, t.end, t.stageIndex) });
     }
     if (notify && this.onChange) this.onChange(this.spl, res);
   }
 
   private applyFocusHighlight(): void {
-    applyCanvasFocusHighlight(
-      this.root,
-      this.lastResult.lineage,
-      this.ui.focusedField,
-      this.locale,
-      (f) => this.focusField(f),
-      this.canvasHandle,
-      this.canvasHandle?.graph.lineageIndex,
-    );
+    applyCanvasFocusHighlight(this.root, this.lastResult.lineage, this.ui.focusedField, this.locale, (f) => this.focusField(f), this.canvasHandle, this.canvasHandle?.graph.lineageIndex);
   }
 }

@@ -25,19 +25,23 @@ export interface DrawerRenderContext {
   onSwitchEnvTab: (tab: "fields" | "conf") => void;
   onUpdatePersisted: (next: PersistedWorkbenchState) => void;
   onLoadDemo: (demo: ReferenceDemoCase) => void;
+  onInsertSnippet?: (snippet: string) => void;
 }
 
 export function renderStudioDrawer(ctx: DrawerRenderContext): void {
   const backdrop = ctx.root.querySelector<HTMLElement>('[data-role="drawer-backdrop"]');
+  const drawerEl = ctx.root.querySelector<HTMLElement>('[data-role="drawer"]');
   const headLeft = ctx.root.querySelector<HTMLElement>('[data-role="drawer-head-left"]');
   const body = ctx.root.querySelector<HTMLElement>('[data-role="drawer-body"]');
   if (!backdrop || !headLeft || !body) return;
 
   if (!ctx.activeDrawer) {
     backdrop.hidden = true;
+    if (drawerEl) drawerEl.dataset.drawer = "";
     return;
   }
   backdrop.hidden = false;
+  if (drawerEl) drawerEl.dataset.drawer = ctx.activeDrawer;
   const isZh = ctx.locale === "zh-CN";
 
   if (ctx.activeDrawer === "env") {
@@ -83,6 +87,7 @@ export function renderStudioDrawer(ctx: DrawerRenderContext): void {
       activeCommands: activeCmds,
       initialSubTab: "commands",
       onLoadDemo: ctx.onLoadDemo,
+      onInsertSnippet: ctx.onInsertSnippet,
     });
   }
 }

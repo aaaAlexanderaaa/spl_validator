@@ -3,6 +3,7 @@ import type { Locale } from "@spl-validator/core";
 import { WORKBENCH_CSS } from "./styles.js";
 import { WORKBENCH_EXTRA_CSS } from "./stylesExtra.js";
 import { WORKBENCH_TOPOLOGY_CSS } from "./stylesTopology.js";
+import { WORKBENCH_REF_CSS } from "./stylesRef.js";
 import type { WorkbenchMode } from "./workbench.js";
 import type { ReferenceDemoCase } from "./generated/referenceData.js";
 
@@ -23,7 +24,9 @@ export function attachWorkbenchRoot(host: HTMLElement, useShadow: boolean): Shad
         s2.replaceSync(WORKBENCH_EXTRA_CSS);
         const s3 = new CSSStyleSheet();
         s3.replaceSync(WORKBENCH_TOPOLOGY_CSS);
-        sharedSheets = [s1, s2, s3];
+        const s4 = new CSSStyleSheet();
+        s4.replaceSync(WORKBENCH_REF_CSS);
+        sharedSheets = [s1, s2, s3, s4];
       } catch {
         sharedSheets = null;
       }
@@ -36,7 +39,7 @@ export function attachWorkbenchRoot(host: HTMLElement, useShadow: boolean): Shad
   if (!shadow.querySelector("style[data-spl-wb]")) {
     const st = document.createElement("style");
     st.dataset.splWb = "1";
-    st.textContent = `${WORKBENCH_CSS}\n${WORKBENCH_EXTRA_CSS}\n${WORKBENCH_TOPOLOGY_CSS}`;
+    st.textContent = `${WORKBENCH_CSS}\n${WORKBENCH_EXTRA_CSS}\n${WORKBENCH_TOPOLOGY_CSS}\n${WORKBENCH_REF_CSS}`;
     shadow.appendChild(st);
   }
   return shadow;
@@ -146,7 +149,7 @@ export function buildStudioShell(cfg: StudioShellConfig, cb: StudioShellCallback
     editorPaneHtml +
     `<div class="st-canvas-pane" data-role="canvas-pane">` +
     `<div class="st-canvas-subbar" role="toolbar" aria-label="${isZh ? "画布工具" : "Canvas tools"}">` +
-    `<span class="wb-pos">${isZh ? "执行拓扑 · 点击节点定位，悬停字段追血缘" : "Pipeline Topology · click node or field"}</span>` +
+    `<span class="wb-pos">${isZh ? "执行拓扑 · 点击定位，悬停追血缘" : "Topology · click node or hover field"}</span>` +
     `<div class="wb-controls">` +
     `<button type="button" class="wb-btn" data-action="toggle-fold" aria-pressed="${cfg.foldAdjacent}">${isZh ? "合并 eval" : "Fold eval"}</button>` +
     `<button type="button" class="wb-btn" data-action="open-filters" data-role="float-filter-btn">${isZh ? "过滤全景" : "Filters"}</button>` +

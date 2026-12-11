@@ -237,6 +237,30 @@ export class SplCodeEditor {
     this.view.focus();
   }
 
+  insertSnippet(snippet: string): void {
+    const doc = this.view.state.doc;
+    const head = this.view.state.selection.main.head;
+    const isPipeLine = snippet.trimStart().startsWith("|");
+    if (isPipeLine) {
+      const line = doc.lineAt(head);
+      const insert = `${line.text.trim() ? "\n" : ""}${snippet}`;
+      const pos = line.to;
+      this.view.dispatch({
+        changes: { from: pos, to: pos, insert },
+        selection: { anchor: pos + insert.length },
+        effects: EditorView.scrollIntoView(pos + insert.length, { y: "center" }),
+      });
+    } else {
+      const sel = this.view.state.selection.main;
+      this.view.dispatch({
+        changes: { from: sel.from, to: sel.to, insert: snippet },
+        selection: { anchor: sel.from + snippet.length },
+        effects: EditorView.scrollIntoView(sel.from + snippet.length, { y: "center" }),
+      });
+    }
+    this.view.focus();
+  }
+
   destroy(): void {
     this.view.destroy();
   }

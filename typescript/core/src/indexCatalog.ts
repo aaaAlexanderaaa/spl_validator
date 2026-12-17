@@ -1,5 +1,13 @@
 // Role: Per-index/sourcetype field catalog, Splunk Search Bar discovery queries, and TSV/CSV/JSONL paste importers.
-import { macroLookupKey, parseMacrosConf } from "./context.js";
+import { parseMacrosConf } from "./context.js";
+import { parseLimitSetting } from "./analyzer/limitsSemantic.js";
+import type { Pipeline } from "./ast.js";
+import type { FilterNode } from "./analyzer/filterTreeTypes.js";
+import { createValidationResult } from "./models/result.js";
+import { prepareSource } from "./preprocess.js";
+import { parseSimple } from "./parseSimple.js";
+import { Lexer } from "./lexer.js";
+import { DEFAULT_REGISTRY, type Registry } from "./registry.js";
 import type { MacroDefinition } from "./context.js";
 import { formatSplunkConf } from "./confLayer.js";
 import type { ConfStanzas } from "./confLayer.js";
@@ -246,19 +254,8 @@ export function parseMacrosImport(raw: string): {
     if (row["errormsg"]) kv["errormsg"] = row["errormsg"];
     stanzas[title] = kv;
 
-    const arityM = /^(.+?)\((\d+)\)$/.exec(title);
-    const baseName = arityM ? arityM[1]!.trim() : title;
-    const args = (row["args"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const arity = arityM ? parseInt(arityM[2]!, 10) : args.length;
-    macros[macroLookupKey(baseName, arity)] = {
-      name: baseName,
-      args,
-      definition,
-      ...(kv["iseval"] ? { iseval: true } : {}),
-      ...(kv["validation"] ? { validation: kv["validation"] } : {}),
-      ...(kv["errormsg"] ? { errormsg: kv["errormsg"] } : {}),
-      source: row["eai:acl.app"] ? `rest:${row["eai:acl.app"]}` : "rest:macros",
-    };
+    const source = row["eai:acl.app"] ? `rest:${row["eai:acl.app"]}` : "rest:macros";
+    Object.assign(macros, parseMacrosConf(formatSplunkConf({ [title]: kv }), source));
   }
 
   return { macros, confText: formatSplunkConf(stanzas) };
@@ -281,7 +278,7 @@ export function parseLimitsImport(raw: string): string {
     const kv: Record<string, string> = {};
     for (const [k, v] of Object.entries(row)) {
       if (IGNORE_KEYS.has(k) || k.startsWith("eai:") || v === "") continue;
-      if (/^-?\d+(\.\d+)?$/.test(v)) kv[k] = v;
+      if (parseLimitSetting(`${title}.${k}`.toLowerCase(), v) !== undefined) kv[k] = v;
     }
     if (Object.keys(kv).length) stanzas[title] = kv;
   }
@@ -294,10 +291,30 @@ export function parseLimitsImport(raw: string): string {
 export function resolveCatalogFieldsForQuery(
   spl: string,
   catalog: readonly IndexSchemaRecord[],
+  parsed?: Pipeline,
+  registry: Registry = DEFAULT_REGISTRY,
 ): { fields: Set<string>; matchedRecords: IndexSchemaRecord[] } {
   if (!catalog.length) return { fields: new Set(), matchedRecords: [] };
-  const idxMatches = [...spl.matchAll(/\bindex\s*=\s*"?([A-Za-z0-9_*.-]+)"?/gi)].map((m) => m[1]!.toLowerCase());
-  const stMatches = [...spl.matchAll(/\bsourcetype\s*=\s*"?([A-Za-z0-9_:*./-]+)"?/gi)].map((m) => m[1]!.toLowerCase());
+  let ast = parsed;
+  if (!ast) {
+    const result = createValidationResult(spl);
+    const source = prepareSource(spl, result, registry);
+    result._lexSpl = source.splMasked;
+    ast = parseSimple(new Lexer(source.splMasked).tokenize(), result, registry) ?? undefined;
+  }
+  const idxMatches: string[] = [];
+  const stMatches: string[] = [];
+  function visit(node?: FilterNode) {
+    if (!node || node.kind === "not" || node.kind === "subsearch") return;
+    node.children?.forEach(visit);
+    const field = node.field?.toLowerCase();
+    if (field !== "index" && field !== "sourcetype") return;
+    const tokens = node.values ?? (node.operator === "=" && node.value ? [node.value] : []);
+    for (const value of tokens) {
+      (field === "index" ? idxMatches : stMatches).push(value.replace(/^["']|["']$/g, "").toLowerCase());
+    }
+  }
+  visit(ast?.commands[0]?.predicate);
 
   const matched = catalog.filter((rec) => {
     const recIdx = rec.index.toLowerCase();

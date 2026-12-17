@@ -72,7 +72,7 @@ const standaloneHtml = `<!DOCTYPE html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SPL Studio — Splunk 10.0 离线静态分析与可视化编辑器</title>
+  <title>SPL Studio — Splunk Enterprise 10.4.4 经典 SPL 离线静态分析与可视化编辑器</title>
   <style>
     html, body {
       margin: 0;
@@ -143,7 +143,7 @@ const embedDemoHtml = `<!DOCTYPE html>
 
     <h2>1. 声明式 <code>data-spl-workbench</code>（连续 eval 自动折叠 + 点击过滤节点原地看过滤树）</h2>
     <div data-spl-workbench data-mode="visualizer" data-height="320" data-title="安全检测管道：连续 eval 折叠与 where 过滤树">
-index=aws_bedrock sourcetype=aws:bedrock:invocation
+index=demo_model sourcetype=demo:model:invocation
 | rename "identity.arn" AS user_arn
 | eval s_override = if(match(prompt_text, "(?i)ignore"), 1, 0)
 | eval s_jailbreak = if(match(prompt_text, "(?i)jailbreak"), 1, 0)

@@ -172,7 +172,8 @@ describe("command syntax, aliases, and official Splunk 10.0 additions", () => {
   it("rejects bare fieldformat and missing pipes cleanly", () => {
     assert.ok(validate("| makeresults count=1 | fieldformat").errors.some((e) => e.code === "SPL014"));
     assert.ok(validate("index=test | bin _time span=1d\n sort -cc,test1").errors.some((e) => e.code === "SPL012"));
-    assert.ok(validate("index=test\n eval -cc,test1").errors.some((e) => e.code === "SPL012"));
+    assert.equal(validate("index=test\n eval -cc,test1").ast?.commands.length, 1);
+    assert.ok(!validate("index=test\n eval -cc,test1").errors.some((e) => e.code === "SPL012"));
   });
 });
 
@@ -181,8 +182,11 @@ describe("parser, lexer, schema-aware fields, and JSON contract 1.0 parity", () 
     const lex = (s: string) => new Lexer(s).tokenize().filter((t) => t.type !== TokenType.EOF);
 
     const dotted = new ExpressionParser(lex("dns.sld")).parseExpression();
-    assert.equal(dotted.kind, "FieldRef");
-    if (dotted.kind === "FieldRef") assert.equal(dotted.name, "dns.sld");
+    assert.equal(dotted.kind, "BinaryOp");
+    if (dotted.kind === "BinaryOp") assert.equal(dotted.operator, ".");
+    const quoted = new ExpressionParser(lex("'dns.sld'")).parseExpression();
+    assert.equal(quoted.kind, "FieldRef");
+    if (quoted.kind === "FieldRef") assert.equal(quoted.name, "dns.sld");
 
     const eq = new ExpressionParser(lex("status == 200")).parseExpression();
     assert.equal(eq.kind, "BinaryOp");
@@ -220,7 +224,7 @@ describe("parser, lexer, schema-aware fields, and JSON contract 1.0 parity", () 
     const schemaPath = path.join(repoRoot, "docs", "contract", "cli-json-output.schema.json");
     const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
     const payload = buildValidationJsonDict(validate("index=web | stats count BY host", { strict: true }), {
-      strict: true,
+      warningGroups: "all",
     });
 
     assert.equal(payload.output_schema_version, OUTPUT_JSON_SCHEMA_VERSION);

@@ -1,28 +1,140 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/spl-validator/cli-json-output",
-  "title": "SPL Validator CLI default JSON output",
+  "title": "SPL Validator JSON 1.0 (additive classic profile, diagnostics and projection metadata)",
   "type": "object",
   "required": ["valid", "errors", "warnings"],
   "additionalProperties": true,
   "properties": {
+    "output_schema_version": { "const": "1.0" },
+    "package_version": { "type": "string" },
+    "profile": { "$ref": "#/$defs/profile" },
+    "dialect": { "const": "classic" },
     "valid": { "type": "boolean" },
-    "errors": {
+    "incomplete": { "type": "boolean", "description": "Editor-only status. Never submit an incomplete query." },
+    "errors": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "warnings": { "type": "array", "items": { "$ref": "#/$defs/issue" } },
+    "diagnostics": {
       "type": "array",
-      "items": { "$ref": "#/$defs/issue" }
+      "description": "Canonical groups, including optimization-only advice, not filtered by warningGroups.",
+      "items": {
+        "type": "object",
+        "required": ["root", "children", "derivedCount"],
+        "properties": {
+          "root": { "$ref": "#/$defs/card" },
+          "children": { "type": "array", "items": { "$ref": "#/$defs/card" } },
+          "derivedCount": { "$ref": "#/$defs/natural" },
+          "rootCauseReason": { "type": "string" },
+          "codes": { "$ref": "#/$defs/strings" },
+          "fixIds": { "$ref": "#/$defs/strings" }
+        }
+      }
     },
-    "warnings": {
+    "optimizations": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+    "autofix": {
       "type": "array",
-      "items": { "$ref": "#/$defs/issue" }
+      "items": {
+        "type": "object",
+        "properties": {
+          "safe": { "type": "boolean" },
+          "snapshotId": { "type": "string" },
+          "verificationId": { "type": "string" },
+          "startOffset": { "$ref": "#/$defs/natural" },
+          "endOffset": { "$ref": "#/$defs/natural" },
+          "replacement": { "type": "string" }
+        }
+      }
     },
-    "debug": {
+    "macro_expansion": { "type": "object", "properties": { "partial": { "type": "boolean" }, "span_map": { "type": "array" } } },
+    "lineage": {
       "type": "object",
-      "additionalProperties": true
-    }
+      "properties": {
+        "final_fields": { "$ref": "#/$defs/strings" },
+        "branch_stages": { "type": "object", "additionalProperties": { "type": "array" } },
+        "partial_reasons": { "$ref": "#/$defs/strings" },
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stage_index": { "$ref": "#/$defs/natural" },
+              "scope_id": { "type": "string" },
+              "start": { "$ref": "#/$defs/position" },
+              "end": { "$ref": "#/$defs/position" },
+              "expanded_start": { "$ref": "#/$defs/position" },
+              "expanded_end": { "$ref": "#/$defs/position" },
+              "active_fields": { "$ref": "#/$defs/strings" },
+              "active_value_ids": { "type": "object" },
+              "presence": { "type": "object", "additionalProperties": { "$ref": "#/$defs/presence" } }
+            }
+          }
+        }
+      }
+    },
+    "filter_stages": { "type": "array", "items": { "$ref": "#/$defs/span" } },
+    "output_schema": {
+      "type": "object",
+      "properties": {
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "jsonFields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
+        "allFlattenedPaths": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+        "partialReasons": { "$ref": "#/$defs/strings" },
+        "assignmentSnapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span",
+            "required": ["scopeId", "stageIndex", "assignmentIndex", "field", "valueId"],
+            "properties": {
+              "scopeId": { "type": "string" },
+              "stageIndex": { "$ref": "#/$defs/natural" },
+              "assignmentIndex": { "$ref": "#/$defs/natural" },
+              "field": { "type": "string" },
+              "valueId": { "type": "string" },
+              "schema": { "type": "object" }
+            }
+          }
+        }
+      }
+    },
+    "debug": { "type": "object", "additionalProperties": true }
   },
   "$defs": {
-    "issue": {
+    "natural": { "type": "integer", "minimum": 0 },
+    "profile": { "enum": ["10.0", "10.4.4"] },
+    "presence": { "enum": ["must", "may", "absent", "unknown"] },
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "position": {
       "type": "object",
+      "required": ["offset", "line", "column"],
+      "properties": {
+        "offset": { "$ref": "#/$defs/natural", "description": "Zero-based UTF-16 code units." },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "span": {
+      "type": "object",
+      "description": "Half-open [start, end) original range and optional expanded source coordinates.",
+      "properties": {
+        "start": { "$ref": "#/$defs/position" },
+        "end": { "$ref": "#/$defs/position" },
+        "expandedStart": { "$ref": "#/$defs/position" },
+        "expandedEnd": { "$ref": "#/$defs/position" }
+      }
+    },
+    "fact": {
+      "$ref": "#/$defs/span",
+      "properties": {
+        "reasonId": { "type": "string" },
+        "params": { "type": "object" },
+        "profile": { "$ref": "#/$defs/profile" },
+        "scopeId": { "type": "string" },
+        "stageIndex": { "type": "integer", "minimum": -1 },
+        "stageId": { "type": "string" }
+      }
+    },
+    "issue": {
+      "$ref": "#/$defs/fact",
       "required": ["code", "message", "line", "column"],
       "additionalProperties": true,
       "properties": {
@@ -31,6 +143,51 @@
         "line": { "type": "integer" },
         "column": { "type": "integer" },
         "suggestion": { "type": ["string", "null"] }
+      }
+    },
+    "card": {
+      "$ref": "#/$defs/fact",
+      "required": ["ruleId", "severity", "title", "problem"],
+      "properties": {
+        "ruleId": { "type": "string" },
+        "severity": { "enum": ["info", "warning", "error"] },
+        "title": { "type": "string" },
+        "problem": { "type": "string" }
+      }
+    },
+    "field": {
+      "$ref": "#/$defs/span",
+      "properties": {
+        "field": { "type": "string" },
+        "isJson": { "type": "boolean" },
+        "presence": { "$ref": "#/$defs/presence" },
+        "multivalue": { "type": "boolean" },
+        "partialReasons": { "$ref": "#/$defs/strings" },
+        "flattenedKeys": { "type": "array", "items": { "$ref": "#/$defs/path" } }
+      }
+    },
+    "path": {
+      "type": "object",
+      "required": ["rootField", "path"],
+      "description": "Use pathId, not the legacy display path, for identity. Segments exclude rootField.",
+      "properties": {
+        "rootField": { "type": "string" },
+        "path": { "type": "string" },
+        "pathId": { "type": "string" },
+        "collision": { "type": "boolean" },
+        "optional": { "type": "boolean" },
+        "segments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "oneOf": [
+              { "required": ["kind", "key"], "properties": { "kind": { "const": "key" }, "key": { "type": "string" } } },
+              { "required": ["kind", "expr"], "properties": { "kind": { "const": "dynamic" }, "expr": { "type": "string" } } },
+              { "required": ["kind", "index"], "properties": { "kind": { "const": "index" }, "index": { "$ref": "#/$defs/natural" } } },
+              { "required": ["kind"], "properties": { "kind": { "const": "each" } } }
+            ]
+          }
+        }
       }
     }
   }

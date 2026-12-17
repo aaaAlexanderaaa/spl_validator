@@ -23,7 +23,7 @@ jobs:
         working-directory: typescript
         run: npm install
 
-      - name: Verify Splunk 10.0 official reconciliation
+      - name: Verify Splunk 10.4.4 classic official reconciliation
         working-directory: typescript
         run: npm run audit:official -- --strict
 

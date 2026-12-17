@@ -1,19 +1,14 @@
-// Role: Expand nested and parameterized Splunk backtick macros with cycle detection and exact source-span remapping.
-import type { MacroDefinition, ProjectContext } from "../context.js";
-import { macroLookupKey } from "../context.js";
-import { posFromOffset } from "../preprocess.js";
-import type { Position } from "../tokens.js";
-import { Severity } from "../models/result.js";
-import type { ValidationIssue } from "../models/result.js";
-import { scanTopLevelMacroCalls } from "./scanner.js";
+// Role: Expand bound SPL macros offline, tracking half-open source spans, partial results and independent limits.
+import { macroLookupKey, type MacroDefinition, type ProjectContext } from "../context.js";
+import { positionIndex } from "../fidelity.js";
+import { OFFICIAL_LIMITS } from "../analyzer/limitsSemantic.js";
+import { Severity, type ValidationIssue, type DiagnosticParams } from "../models/result.js";
+import { bindMacroArgs, iterMacroCalls, type BoundArgument, type ParsedMacroCall } from "./scanner.js";
+import { checkValidation } from "./validation.js";
+import type { SourceSpanMapping } from "./mapping.js";
 
-export interface SourceSpanMapping {
-  expandedStart: number;
-  expandedEnd: number;
-  origStart: number;
-  origEnd: number;
-  macroId?: string;
-}
+export type { SourceSpanMapping } from "./mapping.js";
+export { remapExpandedOffset, remapIssueToOriginal } from "./mapping.js";
 
 export interface MacroExpansionRecord {
   id: string;
@@ -29,13 +24,17 @@ export interface MacroExpansionRecord {
   expandedStart: number;
   expandedEnd: number;
   parentId: string | null;
-  status: "expanded" | "undefined" | "arity_mismatch" | "cycle" | "iseval";
+  status: "expanded" | "undefined" | "arity_mismatch" | "cycle" | "iseval" |
+    "depth_limit" | "budget" | "validation_failed" | "binding_error";
+  validation?: "passed" | "failed" | "partial";
   source?: string;
 }
 
 export interface MacroExpansionOptions {
+  /** Additional local analysis budget. Reaching it reports partial analysis, not invalid SPL. */
   maxDepth?: number;
-  /** Emit MAC001 as error instead of warning when a macro is missing from supplied ProjectContext.macros. */
+  /** Splunk [search] max_macro_depth, independent of local resource budgets. */
+  instanceMaxDepth?: number;
   strictMacros?: boolean;
 }
 
@@ -47,378 +46,279 @@ export interface MacroExpansionResult {
   expansions: MacroExpansionRecord[];
   unexpandedMacros: string[];
   diagnostics: ValidationIssue[];
+  partial?: boolean;
 }
 
-function substituteMacroArgs(def: MacroDefinition, args: string[]): string {
-  let out = def.definition;
-  for (let idx = 0; idx < def.args.length; idx++) {
-    const param = def.args[idx]!;
-    const value = args[idx] ?? "";
-    const pattern = new RegExp(`\\$${escapeRegExp(param)}\\$`, "g");
-    out = out.replace(pattern, () => value);
+function catalog(defs?: Record<string, MacroDefinition>): Map<string, Map<number, MacroDefinition>> {
+  const index = new Map<string, Map<number, MacroDefinition>>();
+  for (const [key, def] of Object.entries(defs ?? {})) {
+    const arity = /\((\d+)\)$/.exec(key);
+    const name = macroLookupKey(def.name || key.replace(/\(\d+\)$/, ""), 0);
+    const group = index.get(name) ?? new Map<number, MacroDefinition>();
+    group.set(arity ? Number(arity[1]) : def.args.length, def);
+    index.set(name, group);
   }
-  return out;
+  return index;
 }
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+interface ArgumentSlice {
+  name: string;
+  from: number;
+  to: number;
+  exactStart?: number;
 }
 
-function lookupMacro(
-  macros: Record<string, MacroDefinition>,
-  name: string,
-  arity: number,
-): { def?: MacroDefinition; availableArities: number[] } {
-  const exactKey = macroLookupKey(name, arity);
-  if (macros[exactKey]) {
-    return { def: macros[exactKey], availableArities: [arity] };
+interface Segment {
+  text: string;
+  args: ArgumentSlice[];
+}
+
+/** Single substitution pass: values that contain another $name$ are never treated as templates. */
+function substitute(
+  definition: string, bindings: ReadonlyMap<string, BoundArgument>, sourceDelta: number | undefined, remaining: number,
+): Segment | undefined {
+  if (definition.length > remaining) return undefined;
+  if (!bindings.size) return { text: definition, args: [] };
+  let text = "";
+  let cursor = 0;
+  const args: ArgumentSlice[] = [];
+  for (const token of definition.matchAll(/\$([^$\s]+)\$/g)) {
+    const name = token[1]!;
+    const binding = bindings.get(name);
+    if (!binding) continue;
+    const [start, end] = binding.span;
+    text += definition.slice(cursor, token.index);
+    const from = text.length;
+    if (from + binding.value.length > remaining) return undefined;
+    text += binding.value;
+    args.push({
+      name, from, to: text.length,
+      ...(sourceDelta !== undefined && end - start === binding.value.length ? { exactStart: sourceDelta + start } : {}),
+    });
+    cursor = token.index! + token[0].length;
   }
-  const lowerBase = name.trim().toLowerCase();
-  const arities: number[] = [];
-  for (const [k, v] of Object.entries(macros)) {
-    const vBase = (v.name || k.replace(/\(\d+\)$/, "")).trim().toLowerCase();
-    if (vBase === lowerBase) {
-      const m = /\((\d+)\)$/.exec(k);
-      const a = m ? parseInt(m[1]!, 10) : v.args.length;
-      if (a === arity) return { def: v, availableArities: [a] };
-      arities.push(a);
-    }
-  }
-  return { availableArities: arities.sort((a, b) => a - b) };
+  if (text.length + definition.length - cursor > remaining) return undefined;
+  return { text: text + definition.slice(cursor), args };
 }
 
-export function expandMacros(
-  spl: string,
-  context?: ProjectContext,
-  options?: MacroExpansionOptions,
-): MacroExpansionResult {
-  const macros = context?.macros;
-  const maxDepth = options?.maxDepth ?? 16;
-  const strictMacros = options?.strictMacros ?? false;
-  const hasMacroCatalog = macros !== undefined && Object.keys(macros).length > 0;
+function nonnegative(value: number | undefined, fallback: number): number {
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
 
+export function expandMacros(spl: string, context?: ProjectContext, options?: MacroExpansionOptions): MacroExpansionResult {
+  const defs = catalog(context?.macros);
+  const instanceDepth = nonnegative(
+    options?.instanceMaxDepth ?? context?.effectiveLimits?.["search.max_macro_depth"],
+    OFFICIAL_LIMITS["search.max_macro_depth"] ?? 100,
+  );
+  // Bounded local work even when a caller supplies a very large instance setting or a branching graph.
+  const depthBudget = Math.min(512, nonnegative(options?.maxDepth, 512));
+  const unitBudget = 2_000_000;
+  let remaining = unitBudget;
+  const maxRecords = 10_000;
   const spanMap: SourceSpanMapping[] = [];
   const expansions: MacroExpansionRecord[] = [];
   const diagnostics: ValidationIssue[] = [];
-  const unexpandedSet = new Set<string>();
-  let nextId = 1;
+  const reported: MacroExpansionRecord[] = [];
+  const unexpanded = new Set<string>();
+  const position = positionIndex(spl);
+  const active = new Set<string>();
+  let partial = false;
   let didExpand = false;
+  let exhausted = false;
 
-  const expandSegment = (
-    text: string,
-    origStart: number,
-    origEnd: number,
-    depth: number,
-    stack: Set<string>,
-    parentId: string | null,
-    outStartOffset: number,
-  ): string => {
-    const calls = scanTopLevelMacroCalls(text);
-    if (!calls.length) {
-      if (text.length > 0) {
-        spanMap.push({
-          expandedStart: outStartOffset,
-          expandedEnd: outStartOffset + text.length,
-          origStart,
-          origEnd,
-          ...(parentId ? { macroId: parentId } : {}),
-        });
-      }
-      return text;
+  function report(
+    record: MacroExpansionRecord, code: string, reasonId: string, severity: Severity,
+    message: string, suggestion: string, params?: DiagnosticParams,
+  ) {
+    reported.push(record);
+    diagnostics.push({
+      code, reasonId, params: { target: record.macroName, ...params }, severity, message, suggestion,
+      start: position(record.origStart), end: position(record.origEnd),
+    });
+  }
+
+  function resolve(
+    record: MacroExpansionRecord, call: ParsedMacroCall, sourceDelta: number | undefined,
+  ): Segment | undefined {
+    const { macroName: name, depth, arity } = record;
+    const group = defs.get(macroLookupKey(name, 0));
+    const def = group?.get(arity);
+    if (expansions.length > maxRecords) {
+      exhausted = true;
+      record.status = "budget";
+      report(record, "MAC008", "macro.budget", Severity.WARNING,
+        "Local macro expansion record budget reached; analysis is partial.",
+        "Review the remaining calls separately.", { value: maxRecords, unit: "calls" });
+      return;
     }
+    if (!def) {
+      if (group) {
+        record.status = "arity_mismatch";
+        const expected = [...group.keys()].sort((a, b) => a - b);
+        report(record, "MAC002", "macro.arity", Severity.ERROR,
+          `Macro '${name}' called with ${arity} argument(s), expected ${expected.join(" or ")}`,
+          "Use a declared macro arity.", { count: arity, expected });
+      } else if (defs.size || options?.strictMacros) {
+        report(record, "MAC001", "macro.undefined", options?.strictMacros ? Severity.ERROR : Severity.WARNING,
+          `Undefined macro '${name}' (not found in supplied macros.conf)`, "Supply its definition in macros.conf.");
+      }
+      return;
+    }
+    record.definition = def.definition;
+    if (def.source) record.source = def.source;
+    if (sourceDelta === undefined && active.has(macroLookupKey(name, arity))) {
+      record.status = "cycle";
+      report(record, "MAC003", "macro.cycle", Severity.ERROR, `Recursive macro expansion cycle detected for '${name}'`,
+        "Break the recursive macro reference in macros.conf.");
+      return;
+    }
+    if (depth >= instanceDepth) {
+      record.status = "depth_limit";
+      report(record, "MAC007", "macro.instanceDepth", Severity.ERROR,
+        `Macro '${name}' exceeds [search] max_macro_depth=${instanceDepth}`,
+        "Reduce nested macro references or check the active instance limit.",
+        { key: "search.max_macro_depth", value: instanceDepth });
+      return;
+    }
+    if (depth >= depthBudget) {
+      record.status = "budget";
+      report(record, "MAC008", "macro.budget", Severity.WARNING,
+        `Local macro depth budget (${depthBudget}) reached at '${name}'; analysis is partial.`,
+        "Increase the local analysis budget to inspect this branch.", { value: depthBudget, unit: "depth" });
+      return;
+    }
+    const bound = bindMacroArgs(def, call);
+    if (!bound) {
+      record.status = "binding_error";
+      report(record, "MAC002", "macro.binding", Severity.ERROR,
+        `Cannot bind arguments for '${name}': missing, duplicate or conflicting parameter`,
+        "Check the formal parameter list and use each name once.");
+      return;
+    }
+    if (def.iseval) {
+      record.status = "iseval";
+      report(record, "MAC004", "macro.iseval", Severity.WARNING,
+        `Eval-based macro '${name}' cannot be evaluated offline; analysis is partial.`,
+        "Review the runtime definition separately.");
+      return;
+    }
+    if (def.validation) {
+      const check = checkValidation(def.validation, bound);
+      record.validation = check.status;
+      if (check.status === "failed") {
+        record.status = "validation_failed";
+        const detail = check.message || def.errormsg;
+        report(record, "MAC005", "macro.validationFailed", Severity.ERROR,
+          detail || `Macro '${name}' failed its validation expression`,
+          "Check the macro arguments and validation expression.", { validationMessage: detail });
+        return;
+      }
+      if (check.status === "partial") {
+        partial = true;
+        report(record, "MAC006", "macro.validationPartial", Severity.WARNING,
+          `Macro '${name}' validation is not statically decidable; analysis is partial.`,
+          "Review the validation expression and runtime values.");
+      }
+    }
+    const segment = substitute(def.definition, bound, sourceDelta, remaining);
+    if (!segment) {
+      exhausted = true;
+      record.status = "budget";
+      report(record, "MAC008", "macro.budget", Severity.WARNING,
+        "Local macro expansion size budget reached; analysis is partial.",
+        "Review the remaining calls separately.", { value: unitBudget, unit: "UTF-16" });
+      return;
+    }
+    remaining -= segment.text.length;
+    record.status = "expanded";
+    didExpand = true;
+    return segment;
+  }
 
+  function expand(segment: Segment, parent: MacroExpansionRecord | null, base: number): string {
+    const { text, args } = segment;
     let out = "";
     let cursor = 0;
+    let argIndex = 0;
 
-    for (const call of calls) {
-      if (call.start > cursor) {
-        const lit = text.slice(cursor, call.start);
-        const litOrigStart = depth === 0 ? call.start - lit.length : origStart;
-        const litOrigEnd = depth === 0 ? call.start : origEnd;
+    // Split literal text at actual-argument boundaries; only direct text is editable.
+    function literal(until: number): void {
+      while (cursor < until) {
+        while (args[argIndex] && args[argIndex]!.to <= cursor) argIndex++;
+        const arg = args[argIndex];
+        const inside = arg && cursor >= arg.from;
+        const end = arg ? Math.min(until, inside ? arg.to : arg.from) : until;
+        const start = base + out.length;
+        const argument = inside && arg.exactStart !== undefined
+          ? { name: arg.name, start: arg.exactStart + cursor - arg.from, end: arg.exactStart + end - arg.from }
+          : undefined;
         spanMap.push({
-          expandedStart: outStartOffset + out.length,
-          expandedEnd: outStartOffset + out.length + lit.length,
-          origStart: litOrigStart,
-          origEnd: litOrigEnd,
-          ...(parentId ? { macroId: parentId } : {}),
+          expandedStart: start, expandedEnd: start + end - cursor,
+          origStart: parent ? parent.origStart : cursor, origEnd: parent ? parent.origEnd : end,
+          origin: parent ? (inside ? "argument" : "definition") : "direct",
+          ...(parent ? { macroId: parent.id } : {}), ...(argument ? { argument } : {}),
         });
-        out += lit;
+        out += text.slice(cursor, end);
+        cursor = end;
       }
+    }
 
-      const callOrigStart = depth === 0 ? call.start : origStart;
-      const callOrigEnd = depth === 0 ? call.end : origEnd;
-      const callPosStart = posFromOffset(spl, callOrigStart);
-      const callPosEnd = posFromOffset(spl, Math.max(callOrigStart, callOrigEnd - 1));
-      const key = macroLookupKey(call.name, call.args.length);
-      const id = `mac_${nextId++}`;
-
-      if (!hasMacroCatalog) {
-        unexpandedSet.add(call.name);
-        const expStart = outStartOffset + out.length;
-        spanMap.push({
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          macroId: id,
-        });
-        expansions.push({
-          id,
-          macroName: call.name,
-          arity: call.args.length,
-          rawCall: call.raw,
-          args: call.args,
-          definition: null,
-          expandedText: call.raw,
-          depth,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          parentId,
-          status: "undefined",
-        });
-        out += call.raw;
-        cursor = call.end;
-        continue;
-      }
-
-      const { def, availableArities } = lookupMacro(macros!, call.name, call.args.length);
-
-      if (!def) {
-        unexpandedSet.add(call.name);
-        const isArityMismatch = availableArities.length > 0;
-        const status = isArityMismatch ? "arity_mismatch" : "undefined";
-        const code = isArityMismatch ? "MAC002" : "MAC001";
-        const message = isArityMismatch
-          ? `Macro '${call.name}' called with ${call.args.length} argument(s), expected ${availableArities.join(" or ")}`
-          : `Undefined macro '${call.name}' (not found in supplied macros.conf)`;
-        diagnostics.push({
-          code,
-          severity: isArityMismatch || strictMacros ? Severity.ERROR : Severity.WARNING,
-          message,
-          start: callPosStart,
-          end: callPosEnd,
-          suggestion: isArityMismatch
-            ? `Pass ${availableArities[0]} argument(s) to \`${call.name}(...)\` or define [${call.name}(${call.args.length})] in macros.conf.`
-            : `Define [${key}] in macros.conf or supply the file via --macros.`,
-        });
-        const expStart = outStartOffset + out.length;
-        spanMap.push({
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          macroId: id,
-        });
-        expansions.push({
-          id,
-          macroName: call.name,
-          arity: call.args.length,
-          rawCall: call.raw,
-          args: call.args,
-          definition: null,
-          expandedText: call.raw,
-          depth,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          parentId,
-          status,
-        });
-        out += call.raw;
-        cursor = call.end;
-        continue;
-      }
-
-      if (stack.has(key) || depth >= maxDepth) {
-        const cycleMsg = stack.has(key)
-          ? `Recursive macro expansion cycle detected for '${call.name}'`
-          : `Macro expansion exceeded maximum nesting depth (${maxDepth}) at '${call.name}'`;
-        diagnostics.push({
-          code: "MAC003",
-          severity: Severity.ERROR,
-          message: cycleMsg,
-          start: callPosStart,
-          end: callPosEnd,
-          suggestion: "Break the recursive macro reference in macros.conf.",
-        });
-        const expStart = outStartOffset + out.length;
-        spanMap.push({
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          macroId: id,
-        });
-        expansions.push({
-          id,
-          macroName: call.name,
-          arity: call.args.length,
-          rawCall: call.raw,
-          args: call.args,
-          definition: def.definition,
-          expandedText: call.raw,
-          depth,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          parentId,
-          status: "cycle",
-          ...(def.source ? { source: def.source } : {}),
-        });
-        out += call.raw;
-        cursor = call.end;
-        continue;
-      }
-
-      if (def.iseval) {
-        diagnostics.push({
-          code: "MAC004",
-          severity: Severity.WARNING,
-          message: `Eval-based macro '${call.name}' (iseval=true) cannot be statically evaluated offline; keeping call site intact`,
-          start: callPosStart,
-          end: callPosEnd,
-          suggestion: "Static analysis skips runtime eval-macro expansion.",
-        });
-        const expStart = outStartOffset + out.length;
-        spanMap.push({
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          macroId: id,
-        });
-        expansions.push({
-          id,
-          macroName: call.name,
-          arity: call.args.length,
-          rawCall: call.raw,
-          args: call.args,
-          definition: def.definition,
-          expandedText: call.raw,
-          depth,
-          origStart: callOrigStart,
-          origEnd: callOrigEnd,
-          expandedStart: expStart,
-          expandedEnd: expStart + call.raw.length,
-          parentId,
-          status: "iseval",
-          ...(def.source ? { source: def.source } : {}),
-        });
-        out += call.raw;
-        cursor = call.end;
-        continue;
-      }
-
-      didExpand = true;
-      const substituted = substituteMacroArgs(def, call.args);
-      const expStart = outStartOffset + out.length;
-      const nextStack = new Set(stack);
-      nextStack.add(key);
-
-      // Reserve record slot before nested children so expansion order is parent-first
+    for (const call of iterMacroCalls(text, !parent)) {
+      if (exhausted) break;
+      literal(call.start);
+      const start = base + out.length;
       const record: MacroExpansionRecord = {
-        id,
-        macroName: call.name,
-        arity: call.args.length,
-        rawCall: call.raw,
-        args: call.args,
-        definition: def.definition,
-        expandedText: "",
-        depth,
-        origStart: callOrigStart,
-        origEnd: callOrigEnd,
-        expandedStart: expStart,
-        expandedEnd: expStart,
-        parentId,
-        status: "expanded",
-        ...(def.source ? { source: def.source } : {}),
+        id: `mac_${expansions.length + 1}`, macroName: call.name, arity: call.args.length,
+        rawCall: call.raw, args: call.args, definition: null, expandedText: call.raw,
+        depth: parent ? parent.depth + 1 : 0, parentId: parent?.id ?? null,
+        origStart: parent ? parent.origStart : call.start, origEnd: parent ? parent.origEnd : call.end,
+        expandedStart: start, expandedEnd: start + call.raw.length, status: "undefined",
       };
       expansions.push(record);
-
-      const expandedChild = expandSegment(
-        substituted,
-        callOrigStart,
-        callOrigEnd,
-        depth + 1,
-        nextStack,
-        id,
-        expStart,
-      );
-      record.expandedText = expandedChild;
-      record.expandedEnd = expStart + expandedChild.length;
-
-      out += expandedChild;
+      // A nested call written inside a literal argument is finite syntax, not a back-edge
+      // in the definition graph. Retain that distinction through identity-like expansions.
+      while (args[argIndex] && args[argIndex]!.to <= call.start) argIndex++;
+      const arg = args[argIndex];
+      const sourceDelta = !parent ? 0 :
+        (arg?.exactStart !== undefined && arg.from <= call.start && arg.to >= call.end
+          ? arg.exactStart - arg.from : undefined);
+      const child = resolve(record, call, sourceDelta);
+      if (child) {
+        const key = macroLookupKey(call.name, record.arity);
+        const ancestor = active.has(key);
+        active.add(key);
+        record.expandedText = expand(child, record, start);
+        record.expandedEnd = start + record.expandedText.length;
+        if (!ancestor) active.delete(key);
+      } else {
+        partial = true;
+        unexpanded.add(call.name);
+        spanMap.push({
+          expandedStart: start, expandedEnd: record.expandedEnd,
+          origStart: record.origStart, origEnd: record.origEnd, macroId: record.id,
+          origin: parent ? "unresolved" : "direct",
+        });
+      }
+      out += record.expandedText;
       cursor = call.end;
     }
-
-    if (cursor < text.length) {
-      const tail = text.slice(cursor);
-      const tailOrigStart = depth === 0 ? cursor : origStart;
-      const tailOrigEnd = depth === 0 ? text.length : origEnd;
-      spanMap.push({
-        expandedStart: outStartOffset + out.length,
-        expandedEnd: outStartOffset + out.length + tail.length,
-        origStart: tailOrigStart,
-        origEnd: tailOrigEnd,
-        ...(parentId ? { macroId: parentId } : {}),
-      });
-      out += tail;
-    }
-
+    literal(text.length);
     return out;
-  };
-
-  const expandedSpl = expandSegment(spl, 0, spl.length, 0, new Set(), null, 0);
-
-  return {
-    originalSpl: spl,
-    expandedSpl,
-    didExpand,
-    spanMap,
-    expansions,
-    unexpandedMacros: [...unexpandedSet].sort(),
-    diagnostics,
-  };
-}
-
-/**
- * Remap an offset inside expandedSpl back to the exact Position in originalSpl.
- */
-export function remapExpandedOffset(
-  spanMap: readonly SourceSpanMapping[],
-  originalSpl: string,
-  expandedOffset: number,
-  isEnd = false,
-): Position {
-  if (!spanMap.length) return posFromOffset(originalSpl, expandedOffset);
-
-  for (const seg of spanMap) {
-    if (expandedOffset >= seg.expandedStart && expandedOffset <= seg.expandedEnd) {
-      const expLen = seg.expandedEnd - seg.expandedStart;
-      const origLen = seg.origEnd - seg.origStart;
-      if (!seg.macroId && expLen === origLen) {
-        const delta = expandedOffset - seg.expandedStart;
-        return posFromOffset(originalSpl, seg.origStart + delta);
-      }
-      return posFromOffset(originalSpl, isEnd ? Math.max(seg.origStart, seg.origEnd - 1) : seg.origStart);
-    }
   }
-  const last = spanMap[spanMap.length - 1]!;
-  return posFromOffset(originalSpl, Math.min(originalSpl.length, last.origEnd));
-}
 
-export function remapIssueToOriginal(
-  issue: ValidationIssue,
-  expansion: MacroExpansionResult,
-): ValidationIssue {
-  if (!expansion.didExpand) return issue;
+  const expandedSpl = expand({ text: spl, args: [] }, null, 0);
+  // Each record's half-open extent settles only after its nested expansion returns.
+  if (diagnostics.length) {
+    const expandedAt = positionIndex(expandedSpl);
+    diagnostics.forEach((issue, index) => {
+      const record = reported[index]!;
+      issue.expandedStart = expandedAt(record.expandedStart);
+      issue.expandedEnd = expandedAt(record.expandedEnd);
+    });
+  }
   return {
-    ...issue,
-    start: remapExpandedOffset(expansion.spanMap, expansion.originalSpl, issue.start.offset, false),
-    end: remapExpandedOffset(expansion.spanMap, expansion.originalSpl, issue.end.offset, true),
+    originalSpl: spl, expandedSpl, didExpand, spanMap, expansions, diagnostics, partial,
+    unexpandedMacros: [...unexpanded].sort(),
   };
 }

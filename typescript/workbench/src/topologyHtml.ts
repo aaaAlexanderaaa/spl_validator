@@ -229,7 +229,7 @@ export function renderTopologyRowHtml(row: TopologyRow, index: number, total: nu
           layer
             .map(
               (b) =>
-                `<button type="button" class="tp-pill ${isMergeCol ? "tp-pill--merge" : "tp-pill--eval"}" data-branch-id="${esc(b.id)}" data-stages="${b.stageIndex}" data-fchip="${esc(b.targetField)}" data-span-s="${b.origStart}" data-span-e="${b.origEnd}" title="${esc(`${b.targetField} = ${b.exprFull}`)}">` +
+                `<button type="button" class="tp-pill ${isMergeCol ? "tp-pill--merge" : "tp-pill--eval"}" data-branch-id="${esc(b.id)}" data-stages="${b.stageIndex}" data-fchip="${esc(b.targetField)}" data-span-s="${b.origStart}" data-span-e="${b.origEnd}" title="${esc(`${b.targetField} = ${b.jsonPreview ?? b.exprFull}`)}">` +
                 `<span class="tp-port tp-port--l" data-p="${esc(b.id)}-l" style="border-color:#10b981"></span>` +
                 (li < layers.length - 1 ? `<span class="tp-port tp-port--r" data-p="${esc(b.id)}-r" style="border-color:#10b981"></span>` : "") +
                 `<span>+ ${esc(b.targetField)}</span>` +
@@ -341,7 +341,7 @@ export function renderTopologyRowHtml(row: TopologyRow, index: number, total: nu
       const renderGridCell = (m: TopologyRow["mappings"][number]) =>
         `<div class="tp-eval-cell">` +
         chipHtml(m.output, isZh) +
-        (m.exprShort ? `<span class="tp-eval-val" title="${esc(m.exprFull ?? m.exprShort)}">${esc(m.exprShort)}</span>` : "") +
+        (m.exprShort ? `<span class="tp-eval-val" title="${esc(m.jsonPreview ?? m.exprFull ?? m.exprShort)}">${esc(m.exprShort)}</span>` : "") +
         `</div>`;
       const visible = row.mappings.slice(0, 8);
       const extra = row.mappings.slice(8);
@@ -360,7 +360,7 @@ export function renderTopologyRowHtml(row: TopologyRow, index: number, total: nu
             `<div class="tp-map-row">` +
             (m.inputs.length ? m.inputs.map((inp) => chipHtml(inp, isZh)).join("") + `<span class="tp-arrow">→</span>` : "") +
             chipHtml(m.output, isZh) +
-            (m.exprShort ? `<span class="tp-expr-hint" title="${esc(m.exprFull ?? m.exprShort)}">${esc(m.exprShort)}</span>` : "") +
+            (m.exprShort ? `<span class="tp-expr-hint" title="${esc(m.jsonPreview ?? m.exprFull ?? m.exprShort)}">${esc(m.exprShort)}</span>` : "") +
             `</div>`,
         )
         .join("");

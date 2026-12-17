@@ -111,10 +111,12 @@ function renderInlineClause(node: DisplayFilterNode, isZh: boolean, insideExclud
     return renderInlineClause(node.children[0], isZh, true);
   }
 
-  if (node.kind === "and" || node.kind === "or") {
+  if (node.kind === "and" || node.kind === "or" || node.kind === "xor") {
     const isAnd = node.kind === "and";
     const children = node.children ?? [];
-    const label = insideExclude
+    const label = node.kind === "xor"
+      ? (insideExclude ? (isZh ? "剔除 (NOT XOR)" : "Exclude (NOT XOR)") : (isZh ? "恰有一项成立 (XOR)" : "Exactly one matches (XOR)"))
+      : insideExclude
       ? isAnd
         ? (isZh ? `同时满足以下 ${children.length} 项则剔除` : `Exclude when ALL ${children.length} match`)
         : (isZh ? `命中以下任一项则剔除 (${children.length})` : `Exclude if ANY of ${children.length} matches`)
@@ -122,7 +124,7 @@ function renderInlineClause(node: DisplayFilterNode, isZh: boolean, insideExclud
         ? (isZh ? `同时满足以下 ${children.length} 项 (AND)` : `All ${children.length} must match (AND)`)
         : (isZh ? `满足以下任一项 (OR · ${children.length})` : `Any of ${children.length} matches (OR)`);
     const pillCls = insideExclude ? "ft-gate-pill ft-gate-pill--not" : `ft-gate-pill ft-gate-pill--${node.kind}`;
-    const joiner = `<span class="ft-ov-joiner">${isAnd ? "AND" : "OR"}</span>`;
+    const joiner = `<span class="ft-ov-joiner">${node.kind.toUpperCase()}</span>`;
     const innerHtml = children
       .map((ch) => `<div class="ft-ov-subitem" data-start="${ch.startOffset}" data-end="${ch.endOffset}">${renderInlineClause(ch, isZh, false)}</div>`)
       .join(joiner);

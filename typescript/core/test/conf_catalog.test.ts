@@ -32,7 +32,8 @@ describe("Official default + local .conf layering", () => {
     });
     const ovJoin = overridden.warnings.find((w) => w.code === "LIMJOI");
     assert.ok(ovJoin, "expected updated join limit warning");
-    assert.match(ovJoin.message, /100,000/);
+    assert.match(ovJoin.message, /50,000/);
+    assert.equal(ovJoin.params?.source, "searchresults.maxresultrows");
     assert.equal(overridden.effectiveLimits?.["join.subsearch_maxout"], 100000);
     assert.equal(overridden.confOverrides?.length, 1);
     assert.equal(overridden.confOverrides?.[0]?.key, "subsearch_maxout");

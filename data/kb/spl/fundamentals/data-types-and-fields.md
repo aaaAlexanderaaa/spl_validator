@@ -11,7 +11,7 @@ Splunk fields can contain:
 
 | Type | Description | Example |
 |------|-------------|---------|
-| String | Text values | `"error"`, `"192.168.1.1"` |
+| String | Text values | `"error"`, `"192.0.2.1"` |
 | Number | Integer or float | `200`, `3.14` |
 | Boolean | True/false | `true`, `false()` |
 | Null | Missing/empty | (no value) |

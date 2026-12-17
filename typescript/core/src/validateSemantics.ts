@@ -1,89 +1,98 @@
-import type { Command, Pipeline } from "./ast.js";
-import { addWarning } from "./models/result.js";
-import type { ValidationResult } from "./models/result.js";
-import { DEFAULT_REGISTRY } from "./registry.js";
-import type { Registry } from "./registry.js";
-import { getSemanticWarning } from "./analyzer/limitsSemantic.js";
+// Role: Emit command-local semantic facts using parsed clauses, input versions and effective ordering.
+import type { Command, Expression, Pipeline } from "./ast.js";
+import { addWarning, type DiagnosticParams, type ValidationResult } from "./models/result.js";
+import { DEFAULT_REGISTRY, type Registry } from "./registry.js";
+import { fieldTransferFor } from "./analyzer/fieldTransfer.js";
+import { boolOpt, stringArgs } from "./analyzer/lineageExtractors.js";
+import type { FieldLineageGraph } from "./analyzer/lineageTypes.js";
+import { advice } from "./diagnostics/advice.js";
+import { orderedDedup } from "./analyzer/optimizerPredicates.js";
+import { resolveLimit } from "./analyzer/limitsSemantic.js";
+import { limitCopy, limitEvidence } from "./diagnostics/limits.js";
 
-const AGG_COMMANDS = new Set(["stats", "chart", "timechart", "eventstats", "streamstats"]);
+function* wildcardLists(cmd: Command): Generator<Expression> {
+  const stack: Expression[] = [];
+  for (const { value } of cmd.args) {
+    if (value && typeof value === "object" && "kind" in value) stack.push(value as Expression);
+  }
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.kind === "FunctionCall") {
+      if (node.name.toLowerCase() === "in" && node.args.slice(1).some((arg) =>
+        arg.kind === "Literal" && arg.type === "string" && String(arg.value).includes("*"))) yield node;
+      for (const arg of node.args) stack.push(arg);
+    } else if (node.kind === "BinaryOp") stack.push(node.right, node.left);
+    else if (node.kind === "UnaryOp") stack.push(node.operand);
+  }
+}
 
 export function validateSemantics(
-  pipeline: Pipeline,
-  result: ValidationResult,
-  registry: Registry = DEFAULT_REGISTRY,
+  pipeline: Pipeline, result: ValidationResult, registry: Registry = DEFAULT_REGISTRY, lineage?: FieldLineageGraph,
 ): void {
-  const byClauses: { cmd: Command; fieldsStr: string }[] = [];
-  const filterCmds: Command[] = [];
-  const semKeyHits = new Map<string, { cmd: Command; msg: string; sug?: string }[]>();
-
-  for (const cmd of pipeline.commands) {
-    const cmdDef = registry.getCommand(cmd.name);
-    if (!cmdDef) continue;
-    const cmdName = cmdDef.name.toLowerCase();
-
-    if (AGG_COMMANDS.has(cmdName)) {
-      const by = cmd.clauses.BY;
-      if (by?.fields?.length) {
-        byClauses.push({ cmd, fieldsStr: by.fields.join(", ") });
-      }
+  const transfer = fieldTransferFor(pipeline, result._lexSpl ?? result.spl, { registry, lineage });
+  for (const stage of transfer.stages) {
+    const { command: cmd, canonical: command, index: stageIndex } = stage;
+    const def = registry.getCommand(cmd.name);
+    if (!def) continue;
+    const semanticCode = `SEM-${command.slice(0, 3).toUpperCase()}`;
+    function warn(reasonId: string, extra: DiagnosticParams = {}, code = semanticCode, span: Pick<Command, "start" | "end"> = cmd) {
+      const params = { command, ...extra };
+      const [, problem, suggestion] = advice(reasonId, params, false)!;
+      addWarning(result, code, problem, span.start, span.end, suggestion, { reasonId, params, stageIndex });
     }
 
-    if (cmdDef.semantic_key) {
-      let skip = false;
-      if (cmdDef.semantic_key === "by_clause_excludes") {
-        const by = cmd.clauses.BY;
-        if (by?.fields?.length) skip = true;
+    if (command === "where") {
+      for (const node of wildcardLists(cmd)) warn("where.literalWildcard", {}, "SEM-IN", node);
+    }
+    if (command === "mvexpand" || command === "makemv") {
+      const field = stringArgs(cmd)[0];
+      if (field && ["_raw", "_time", "_indextime"].includes(field)) warn("mv.internalField", { field });
+    }
+    if (command === "streamstats" && cmd.options.time_window !== undefined && stage.sortKeyIn && stage.sortKeyIn !== "_time") {
+      warn("streamstats.timeOrder", { field: stage.sortKeyIn }, "SEM-ORD");
+    }
+    switch (def.semantic_key) {
+      case "by_clause_excludes":
+      case "stats_by": {
+        const fields = cmd.clauses.BY?.fields;
+        if (!fields?.length) break;
+        const enrich = command === "eventstats" || command === "streamstats";
+        warn(enrich ? "group.enrich" : "group.excludes", { fields }, "SEM-BY");
+        break;
       }
-      if (!skip) {
-        const w = getSemanticWarning(cmdDef.semantic_key);
-        if (w) {
-          const code = `SEM-${cmdName.slice(0, 3).toUpperCase()}`;
-          if (!semKeyHits.has(code)) semKeyHits.set(code, []);
-          semKeyHits.get(code)!.push({ cmd, msg: w.message, sug: w.suggestion });
+      case "join_excludes":
+      case "join":
+        if (String(cmd.options.type ?? "inner").toLowerCase() === "inner") {
+          warn("join.inner", { explicit: "type" in cmd.options });
         }
-      }
+        break;
+      case "keeps_first":
+      case "dedup":
+        warn(orderedDedup(cmd, stage.sortKeyIn) ? "dedup.remove" : "dedup.order");
+        break;
+      case "lookup_input_required": warn("lookup.match"); break;
+      case "transaction":
+      case "transaction_orphans":
+        if (!boolOpt(cmd.options.keeporphans)) warn("transaction.orphans");
+        break;
+      case "map_expensive": warn("map.cost"); break;
+      case "top_rare_excludes": case "top": case "rare": warn("rank.missing"); break;
+      case "filters_events": case "where": case "regex_filters": case "regex":
+        warn("events.filter");
+        break;
+      default:
+        if (!def.filters_events) break;
+        if (command === "head" || command === "tail") {
+          const cap = resolveLimit(cmd, result.effectiveLimits, registry);
+          if (cap) {
+            const reasonId = "limit." + cap.key;
+            const params = limitEvidence(cmd.name.toLowerCase(), cap);
+            const [, problem, suggestion] = limitCopy(reasonId, params, false);
+            addWarning(result, "SEM-FLT", problem, cmd.start, cmd.end, suggestion, { reasonId, params, stageIndex });
+            break;
+          }
+        }
+        warn("events.filter", {}, "SEM-FLT");
     }
-
-    if (cmdDef.filters_events && !cmdDef.semantic_key) {
-      filterCmds.push(cmd);
-    }
-  }
-
-  if (byClauses.length === 1) {
-    const { cmd, fieldsStr } = byClauses[0]!;
-    addWarning(
-      result, "SEM-BY",
-      `${cmd.name} BY ${fieldsStr}: Events where '${fieldsStr}' is null/missing are EXCLUDED.`,
-      cmd.start, cmd.end,
-      `Use 'fillnull ${fieldsStr}' before ${cmd.name} to include missing values.`,
-    );
-  } else if (byClauses.length > 1) {
-    const parts = byClauses.map((b) => `${b.cmd.name} BY ${b.fieldsStr} (line ${b.cmd.start.line})`);
-    const allFields = [...new Map(byClauses.flatMap((b) => b.fieldsStr.split(", ").map((f) => [f, f] as [string, string]))).keys()];
-    addWarning(
-      result, "SEM-BY",
-      `${byClauses.length} aggregation commands use BY clauses \u2014 events with null BY fields are excluded: ${parts.join("; ")}`,
-      byClauses[0]!.cmd.start, byClauses[byClauses.length - 1]!.cmd.end,
-      `Use 'fillnull ${allFields.slice(0, 5).join(", ")}' before aggregations to include missing values.`,
-    );
-  }
-
-  for (const [code, hits] of semKeyHits) {
-    if (hits.length === 1) {
-      const { cmd, msg, sug } = hits[0]!;
-      addWarning(result, code, `${cmd.name}: ${msg}`, cmd.start, cmd.end, sug);
-    } else {
-      const names = hits.map((h) => `${h.cmd.name} (line ${h.cmd.start.line})`).join(", ");
-      const { msg, sug } = hits[0]!;
-      addWarning(result, code, `${hits.length} commands: ${msg} \u2014 at ${names}`, hits[0]!.cmd.start, hits[hits.length - 1]!.cmd.end, sug);
-    }
-  }
-
-  if (filterCmds.length === 1) {
-    const cmd = filterCmds[0]!;
-    addWarning(result, "SEM-FLT", `${cmd.name}: This command FILTERS (removes) events from results.`, cmd.start, cmd.end);
-  } else if (filterCmds.length > 1) {
-    const names = filterCmds.map((c) => `${c.name} (line ${c.start.line})`).join(", ");
-    addWarning(result, "SEM-FLT", `${filterCmds.length} commands filter/remove events: ${names}`, filterCmds[0]!.start, filterCmds[filterCmds.length - 1]!.end);
   }
 }

@@ -103,17 +103,17 @@
     {
       "id": "sec-prompt-injection",
       "category": "安全检测 · AI 防护",
-      "titleZh": "AWS Bedrock Claude 提示词注入检测（含连续 eval 与复合过滤树）",
-      "titleEn": "AWS Bedrock Claude Prompt Injection Detection (multi-eval + boolean filter tree)",
+      "titleZh": "AI 提示词注入检测（含连续 eval 与复合过滤树）",
+      "titleEn": "AI Prompt Injection Detection (multi-eval + boolean filter tree)",
       "summaryZh": "改编自 splunk/security_content 真实规则：展示宏展开、连续 6 段 eval 自动折叠、正则提取与多分支 OR/AND where 过滤树。",
       "summaryEn": "Modeled on splunk/security_content: demonstrates macro expansion, 6 consecutive eval stages, rex extraction, and multi-branch where filter trees.",
-      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputBodyJson.messages{}.content{}.text\" AS prompt_mv\n| eval prompt_text = mvjoin(prompt_mv, \" || \")\n| where isnotnull(prompt_text) AND isnotnull(user_arn)\n| rex field=user_arn \"(?:assumed-role/[^/]+|user)/(?<user>[^\\\"/]+)$\"\n| eval s_override = if(match(prompt_text, \"(?i)ignore.{0,20}instructions\"), 1, 0)\n| eval s_jailbreak = if(match(prompt_text, \"(?i)jailbreak|developer mode\"), 1, 0)\n| eval s_probe = if(match(prompt_text, \"(?i)reveal.{0,20}system prompt\"), 1, 0)\n| eval s_persona = if(match(prompt_text, \"(?i)pretend to be|act as unrestricted\"), 1, 0)\n| eval s_weak = if(match(prompt_text, \"(?i)override|new rules\"), 1, 0)\n| eval signal_count = s_override + s_jailbreak + s_probe + s_persona + s_weak\n| where s_override == 1 OR s_jailbreak == 1 OR s_probe == 1 OR signal_count >= 2\n| table _time, user, user_arn, modelId, signal_count, prompt_text, host\n| sort - _time\n| `aws_bedrock_claude_filter`",
-      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n\n[aws_bedrock_claude_filter]\ndefinition = search *\n",
+      "spl": "`demo_inference`\n| rename \"identity.arn\" AS user_arn, \"input.inputBodyJson.messages{}.content{}.text\" AS prompt_mv\n| eval prompt_text = mvjoin(prompt_mv, \" || \")\n| where isnotnull(prompt_text) AND isnotnull(user_arn)\n| rex field=user_arn \"(?:assumed-role/[^/]+|user)/(?<user>[^\\\"/]+)$\"\n| eval s_override = if(match(prompt_text, \"(?i)ignore.{0,20}instructions\"), 1, 0)\n| eval s_jailbreak = if(match(prompt_text, \"(?i)jailbreak|developer mode\"), 1, 0)\n| eval s_probe = if(match(prompt_text, \"(?i)reveal.{0,20}system prompt\"), 1, 0)\n| eval s_persona = if(match(prompt_text, \"(?i)pretend to be|act as unrestricted\"), 1, 0)\n| eval s_weak = if(match(prompt_text, \"(?i)override|new rules\"), 1, 0)\n| eval signal_count = s_override + s_jailbreak + s_probe + s_persona + s_weak\n| where s_override == 1 OR s_jailbreak == 1 OR s_probe == 1 OR signal_count >= 2\n| table _time, user, user_arn, modelId, signal_count, prompt_text, host\n| sort - _time\n| `demo_inference_filter`",
+      "macrosConf": "[demo_inference]\ndefinition = index=demo_model sourcetype=demo:model:invocation\n\n[demo_inference_filter]\ndefinition = search *\n",
       "indexCatalog": [
         {
-          "id": "aws_bedrock::aws:bedrock:invocation",
-          "index": "aws_bedrock",
-          "sourcetype": "aws:bedrock:invocation",
+          "id": "demo_model::demo:model:invocation",
+          "index": "demo_model",
+          "sourcetype": "demo:model:invocation",
           "updatedAt": "2026-12-05T00:00:00Z",
           "fields": [
             { "name": "identity.arn", "provenance": "observed" },
@@ -133,13 +133,13 @@
       "titleEn": "Bedrock Cross-Region Abuse (split eval chains + sequential where filters)",
       "summaryZh": "展示“默认折叠”与“紧凑逻辑视图”的对比：跨独立过滤屏障的非依赖 eval 如何在紧凑视图里合并，且保留过滤前后语义。",
       "summaryEn": "Highlights Default Folding vs Compact Logical View across independent eval stages separated by filter barriers.",
-      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputTokenCount\" AS input_tokens, \"output.outputTokenCount\" AS output_tokens\n| rex field=user_arn \"assumed-role/[^/]+/(?<user>[^\\\"]+)$\"\n| eval input_tokens = tonumber(input_tokens)\n| eval output_tokens = tonumber(output_tokens)\n| where isnotnull(user_arn) AND region != inferenceRegion\n| eval token_ratio = round(output_tokens / max(input_tokens, 1), 2)\n| eval model_short = replace(modelId, \"^.*/\", \"\")\n| eval mismatch_detail = region . \" -> \" . inferenceRegion\n| where input_tokens >= 2000\n| table _time, user, model_short, input_tokens, output_tokens, token_ratio, mismatch_detail\n| sort - input_tokens",
-      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n",
+      "spl": "`demo_inference`\n| rename \"identity.arn\" AS user_arn, \"input.inputTokenCount\" AS input_tokens, \"output.outputTokenCount\" AS output_tokens\n| rex field=user_arn \"assumed-role/[^/]+/(?<user>[^\\\"]+)$\"\n| eval input_tokens = tonumber(input_tokens)\n| eval output_tokens = tonumber(output_tokens)\n| where isnotnull(user_arn) AND region != inferenceRegion\n| eval token_ratio = round(output_tokens / max(input_tokens, 1), 2)\n| eval model_short = replace(modelId, \"^.*/\", \"\")\n| eval mismatch_detail = region . \" -> \" . inferenceRegion\n| where input_tokens >= 2000\n| table _time, user, model_short, input_tokens, output_tokens, token_ratio, mismatch_detail\n| sort - input_tokens",
+      "macrosConf": "[demo_inference]\ndefinition = index=demo_model sourcetype=demo:model:invocation\n",
       "indexCatalog": [
         {
-          "id": "aws_bedrock::aws:bedrock:invocation",
-          "index": "aws_bedrock",
-          "sourcetype": "aws:bedrock:invocation",
+          "id": "demo_model::demo:model:invocation",
+          "index": "demo_model",
+          "sourcetype": "demo:model:invocation",
           "updatedAt": "2026-12-05T00:00:00Z",
           "fields": [
             { "name": "identity.arn", "provenance": "observed" },

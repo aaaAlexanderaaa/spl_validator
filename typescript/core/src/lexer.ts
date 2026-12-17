@@ -1,367 +1,108 @@
-import { KEYWORDS, type Position, type Token, TokenType } from "./tokens.js";
+// Role: Tokenize classic SPL without choosing between expression, search or command-field grammar.
+import { decodeQuoted, positionIndex, sourceTokens, type SourceToken } from "./fidelity.js";
+import { KEYWORDS, type Token, TokenType as T } from "./tokens.js";
 
-const TIME_SUFFIXES = new Set([
-  "s",
-  "sec",
-  "m",
-  "min",
-  "h",
-  "hr",
-  "d",
-  "day",
-  "w",
-  "week",
-  "mon",
-  "y",
-  "year",
-]);
+const PUNCTUATION: Readonly<Record<string, Token["type"]>> = Object.freeze({
+  "|": T.PIPE, ",": T.COMMA, "(": T.LPAREN, ")": T.RPAREN,
+  "[": T.LBRACKET, "]": T.RBRACKET, "+": T.PLUS, "-": T.MINUS,
+  "*": T.STAR, "/": T.SLASH, "%": T.PERCENT, ".": T.DOT,
+  "=": T.EQ, "==": T.EQEQ, "!=": T.NEQ, "!": T.NOT, "<": T.LT,
+  "<=": T.LTE, "<>": T.NEQ, ">": T.GT, ">=": T.GTE,
+});
 
 export class Lexer {
-  private source: string;
-  private pos = 0;
-  private line = 1;
-  private column = 1;
-  private lineStart = 0;
-
-  constructor(source: string) {
-    this.source = source;
-  }
+  constructor(private readonly source: string) {}
 
   tokenize(): Token[] {
+    const text = this.source;
+    const at = positionIndex(text);
     const out: Token[] = [];
-    for (const t of this.tokenizeIter()) {
-      out.push(t);
+    // Sticky patterns are per call. A sign on an exponent is consumed only with digits.
+    const number = /(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:[a-z]+(?![a-z]))?(?:@[a-z0-9]+)?/iy;
+    // Reuse fidelity boundaries, including escapes outside quotes and dashboard
+    // filters embedded in a bare name. A pipe inside either is never a stage.
+    const regions = new Map<number, SourceToken>();
+    for (const region of sourceTokens(text)) {
+      if (!["word", "space", "symbol"].includes(region.kind)) regions.set(region.start, region);
     }
+    const placeholder = /<<[A-Za-z_][A-Za-z_0-9]*>>/y;
+    const objectStart = /\{\s*(?:"|\})/y;
+    const word = /[\p{L}\p{M}\p{N}_:@{}]+/uy;
+    const jsonWord = /[A-Za-z]+/y;
+    let i = 0;
+    let objectDepth = 0;
+    const read = (re: RegExp) => {
+      re.lastIndex = i;
+      if (!re.test(text)) return false;
+      i = re.lastIndex;
+      return true;
+    };
+    const readNamePiece = () => {
+      if (objectDepth) return read(jsonWord);
+      if (read(placeholder) || read(word)) return true;
+      const region = regions.get(i);
+      if (region?.kind === "dashboard" || region?.kind === "escape") {
+        i = region.end;
+        return true;
+      }
+      if (text[i] !== "$") return false;
+      i++;
+      return true;
+    };
+    while (i < text.length) {
+      const char = text[i]!;
+      if (/\s/.test(char)) {
+        i++;
+        continue;
+      }
+      const start = i;
+      const emit = (type: Token["type"], value = text.slice(start, i), quote?: Token["quote"]) => {
+        out.push({ type, value, start: at(start), end: at(i), ...(quote ? { quote } : {}) });
+      };
+      const region = regions.get(i);
+      if (region && region.kind !== "dashboard" && region.kind !== "escape") {
+        i = region.end;
+        if (!region.closed) emit(T.ERROR);
+        else if (region.kind === "macro") emit(T.MACRO, text.slice(start + 1, i - 1).trim());
+        else if (char === '"' || char === "'") {
+          emit(T.STRING, decodeQuoted(text.slice(start + 1, i - 1), char), char);
+        }
+        continue;
+      }
+      // A JSON object starts with a quoted key or is empty. {k} and name{} remain field syntax.
+      objectStart.lastIndex = i;
+      if (char === "{" && objectStart.test(text)) {
+        objectDepth++;
+        i++;
+        emit(T.LBRACE);
+      } else if (objectDepth && (char === "}" || char === ":")) {
+        if (char === "}") objectDepth--;
+        i++;
+        emit(char === "}" ? T.RBRACE : T.COLON);
+      } else if (read(number)) {
+        // Preserve the entire lexeme. Expression grammar rejects duration suffixes;
+        // command/search grammar can distinguish 1h from 1m and rejoin adjacent atoms.
+        emit(T.NUMBER);
+      } else if (readNamePiece()) {
+        // Template placeholders are opaque name segments, including in "pre_<<MATCHSTR>>".
+        while (!objectDepth && readNamePiece()) { /* joined */ }
+        const raw = text.slice(start, i);
+        const key = raw.toLowerCase();
+        emit(Object.hasOwn(KEYWORDS, key) ? KEYWORDS[key]! : T.IDENTIFIER);
+      } else {
+        // A malformed JSON literal cannot change how a later stage is lexed.
+        if (char === "|") objectDepth = 0;
+        const pair = text.slice(i, i + 2);
+        if (pair.length === 2 && Object.hasOwn(PUNCTUATION, pair)) {
+          i += 2;
+          emit(PUNCTUATION[pair]!);
+        } else {
+          i += text.codePointAt(i)! > 0xffff ? 2 : 1;
+          emit(PUNCTUATION[char] ?? T.ERROR);
+        }
+      }
+    }
+    out.push({ type: T.EOF, value: "", start: at(i), end: at(i) });
     return out;
-  }
-
-  private *tokenizeIter(): Generator<Token> {
-    while (this.pos < this.source.length) {
-      if (this.current().match(/\s/)) {
-        this.skipWhitespace();
-        continue;
-      }
-      if (this.current() === "`") {
-        yield this.scanMacro();
-        continue;
-      }
-      const startPos = this.makePosition();
-      const char = this.current();
-
-      if (char === "|") {
-        this.advance();
-        yield this.makeToken(TokenType.PIPE, "|", startPos);
-      } else if (char === ",") {
-        this.advance();
-        yield this.makeToken(TokenType.COMMA, ",", startPos);
-      } else if (char === "(") {
-        this.advance();
-        yield this.makeToken(TokenType.LPAREN, "(", startPos);
-      } else if (char === ")") {
-        this.advance();
-        yield this.makeToken(TokenType.RPAREN, ")", startPos);
-      } else if (char === "[") {
-        this.advance();
-        yield this.makeToken(TokenType.LBRACKET, "[", startPos);
-      } else if (char === "]") {
-        this.advance();
-        yield this.makeToken(TokenType.RBRACKET, "]", startPos);
-      } else if (char === "+") {
-        this.advance();
-        yield this.makeToken(TokenType.PLUS, "+", startPos);
-      } else if (char === "-") {
-        this.advance();
-        yield this.makeToken(TokenType.MINUS, "-", startPos);
-      } else if (char === "*") {
-        this.advance();
-        yield this.makeToken(TokenType.STAR, "*", startPos);
-      } else if (char === "/") {
-        this.advance();
-        yield this.makeToken(TokenType.SLASH, "/", startPos);
-      } else if (char === "%") {
-        this.advance();
-        yield this.makeToken(TokenType.PERCENT, "%", startPos);
-      } else if (char === ".") {
-        if (/\d/.test(this.peek(1))) {
-          yield this.scanNumberStartingWithDot();
-        } else {
-          this.advance();
-          yield this.makeToken(TokenType.DOT, ".", startPos);
-        }
-      } else if (char === "=") {
-        this.advance();
-        if (this.current() === "=") {
-          this.advance();
-          yield this.makeToken(TokenType.EQEQ, "==", startPos);
-        } else {
-          yield this.makeToken(TokenType.EQ, "=", startPos);
-        }
-      } else if (char === "!") {
-        this.advance();
-        if (this.current() === "=") {
-          this.advance();
-          yield this.makeToken(TokenType.NEQ, "!=", startPos);
-        } else {
-          yield this.makeToken(TokenType.NOT, "!", startPos);
-        }
-      } else if (char === "<") {
-        this.advance();
-        if (this.current() === "=") {
-          this.advance();
-          yield this.makeToken(TokenType.LTE, "<=", startPos);
-        } else if (this.current() === ">") {
-          this.advance();
-          yield this.makeToken(TokenType.NEQ, "<>", startPos);
-        } else {
-          yield this.makeToken(TokenType.LT, "<", startPos);
-        }
-      } else if (char === ">") {
-        this.advance();
-        if (this.current() === "=") {
-          this.advance();
-          yield this.makeToken(TokenType.GTE, ">=", startPos);
-        } else {
-          yield this.makeToken(TokenType.GT, ">", startPos);
-        }
-      } else if (char === '"' || char === "'") {
-        yield this.scanString(char);
-      } else if (/\d/.test(char)) {
-        yield this.scanNumber();
-      } else if (char === "$") {
-        yield this.scanDashboardToken();
-      } else if (/[a-zA-Z_]/.test(char) || "_@\\{:".includes(char)) {
-        yield this.scanIdentifier();
-      } else {
-        this.advance();
-        yield this.makeToken(TokenType.ERROR, char, startPos);
-      }
-    }
-    yield this.makeToken(TokenType.EOF, "", this.makePosition());
-  }
-
-  private scanMacro(): Token {
-    const startPos = this.makePosition();
-    this.advance();
-    const value: string[] = [];
-    while (this.pos < this.source.length && this.current() !== "`") {
-      if (this.current() === "\n") break;
-      value.push(this.current());
-      this.advance();
-    }
-    if (this.pos < this.source.length && this.current() === "`") {
-      this.advance();
-      return this.makeToken(TokenType.MACRO, value.join("").trim(), startPos);
-    }
-    return this.makeToken(TokenType.ERROR, "`" + value.join(""), startPos);
-  }
-
-  private scanString(quote: string): Token {
-    const startPos = this.makePosition();
-    this.advance();
-    const value: string[] = [];
-    while (this.pos < this.source.length && this.current() !== quote) {
-      if (this.current() === "\\") {
-        this.advance();
-        if (this.pos < this.source.length) {
-          const escaped = this.current();
-          if (escaped === "n") value.push("\n");
-          else if (escaped === "t") value.push("\t");
-          else if (escaped === "r") value.push("\r");
-          else if (escaped === "\\") value.push("\\");
-          else if (escaped === quote) value.push(quote);
-          else {
-            value.push("\\");
-            value.push(escaped);
-          }
-          this.advance();
-        }
-      } else if (this.current() === "\n") {
-        break;
-      } else {
-        value.push(this.current());
-        this.advance();
-      }
-    }
-    if (this.pos < this.source.length && this.current() === quote) {
-      this.advance();
-      return this.makeToken(TokenType.STRING, value.join(""), startPos);
-    }
-    return this.makeToken(TokenType.ERROR, quote + value.join(""), startPos);
-  }
-
-  private scanNumber(): Token {
-    const startPos = this.makePosition();
-    const value: string[] = [];
-    while (this.pos < this.source.length && /\d/.test(this.current())) {
-      value.push(this.current());
-      this.advance();
-    }
-    if (this.pos < this.source.length && this.current() === ".") {
-      if (/\d/.test(this.peek(1))) {
-        value.push(".");
-        this.advance();
-        while (this.pos < this.source.length && /\d/.test(this.current())) {
-          value.push(this.current());
-          this.advance();
-        }
-      }
-    }
-    if (this.pos < this.source.length && this.current().toLowerCase() === "e") {
-      const nextChar = this.peek(1);
-      if (/\d/.test(nextChar) || "+-".includes(nextChar)) {
-        value.push(this.current());
-        this.advance();
-        if (this.pos < this.source.length && "+-".includes(this.current())) {
-          value.push(this.current());
-          this.advance();
-        }
-        while (this.pos < this.source.length && /\d/.test(this.current())) {
-          value.push(this.current());
-          this.advance();
-        }
-      }
-    }
-    if (this.pos < this.source.length && /[a-zA-Z]/.test(this.current())) {
-      const suffixStart = this.pos;
-      const suffix: string[] = [];
-      while (this.pos < this.source.length && /[a-zA-Z]/.test(this.current())) {
-        suffix.push(this.current());
-        this.advance();
-      }
-      const suffixStr = suffix.join("").toLowerCase();
-      if (TIME_SUFFIXES.has(suffixStr)) {
-        value.push(...suffix);
-      } else {
-        this.pos = suffixStart;
-        this.column = this.pos - this.lineStart + 1;
-      }
-    }
-    if (this.pos < this.source.length && this.current() === "@") {
-      const snapStart = this.pos;
-      this.advance();
-      const snap: string[] = [];
-      while (this.pos < this.source.length && /[a-zA-Z0-9]/.test(this.current())) {
-        snap.push(this.current());
-        this.advance();
-      }
-      if (snap.length) {
-        value.push("@");
-        value.push(...snap);
-      } else {
-        this.pos = snapStart;
-        this.column = this.pos - this.lineStart + 1;
-      }
-    }
-    return this.makeToken(TokenType.NUMBER, value.join(""), startPos);
-  }
-
-  private scanNumberStartingWithDot(): Token {
-    const startPos = this.makePosition();
-    const value: string[] = [];
-    if (this.current() === ".") {
-      value.push(".");
-      this.advance();
-    }
-    while (this.pos < this.source.length && /\d/.test(this.current())) {
-      value.push(this.current());
-      this.advance();
-    }
-    if (this.pos < this.source.length && this.current().toLowerCase() === "e") {
-      const nextChar = this.peek(1);
-      if (/\d/.test(nextChar) || "+-".includes(nextChar)) {
-        value.push(this.current());
-        this.advance();
-        if (this.pos < this.source.length && "+-".includes(this.current())) {
-          value.push(this.current());
-          this.advance();
-        }
-        while (this.pos < this.source.length && /\d/.test(this.current())) {
-          value.push(this.current());
-          this.advance();
-        }
-      }
-    }
-    return this.makeToken(TokenType.NUMBER, value.join(""), startPos);
-  }
-
-  private scanDashboardToken(): Token {
-    const startPos = this.makePosition();
-    // Look ahead for a valid Splunk Dashboard / macro token `$name$`, `$ns:name.sub$`, `$tok|s$` on the same line.
-    let look = this.pos + 1;
-    let validBody = true;
-    while (look < this.source.length) {
-      const ch = this.source[look]!;
-      if (ch === "$") break;
-      if (ch === "\n" || ch === "\r" || !/[A-Za-z0-9_.:|-]/.test(ch)) {
-        validBody = false;
-        break;
-      }
-      look += 1;
-    }
-    if (validBody && look < this.source.length && this.source[look] === "$" && look > this.pos + 1) {
-      const text = this.source.slice(this.pos, look + 1);
-      while (this.pos <= look) this.advance();
-      return this.makeToken(TokenType.IDENTIFIER, text, startPos);
-    }
-    return this.scanIdentifier();
-  }
-
-  private scanIdentifier(): Token {
-    const startPos = this.makePosition();
-    const value: string[] = [];
-    while (this.pos < this.source.length && this.isIdentifierChar(this.current())) {
-      value.push(this.current());
-      this.advance();
-    }
-    const text = value.join("");
-    const tokenType = KEYWORDS[text.toLowerCase()] ?? TokenType.IDENTIFIER;
-    return this.makeToken(tokenType, text, startPos);
-  }
-
-  private isIdentifierChar(char: string): boolean {
-    return /[a-zA-Z0-9]/.test(char) || "_:*@{}$\\'\"".includes(char);
-  }
-
-  private skipWhitespace(): void {
-    while (this.pos < this.source.length && this.current().match(/\s/)) {
-      if (this.current() === "\n") {
-        this.line += 1;
-        this.advance();
-        this.lineStart = this.pos;
-      } else {
-        this.advance();
-      }
-    }
-  }
-
-  private current(): string {
-    return this.pos < this.source.length ? this.source[this.pos]! : "";
-  }
-
-  private peek(offset: number): string {
-    const p = this.pos + offset;
-    return p < this.source.length ? this.source[p]! : "";
-  }
-
-  private advance(): void {
-    this.pos += 1;
-    this.column = this.pos - this.lineStart + 1;
-  }
-
-  private makePosition(): Position {
-    return {
-      line: this.line,
-      column: this.pos - this.lineStart + 1,
-      offset: this.pos,
-    };
-  }
-
-  private makeToken(type: TokenType, value: string, start: Position): Token {
-    return {
-      type,
-      value,
-      start,
-      end: this.makePosition(),
-    };
   }
 }

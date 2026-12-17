@@ -1,59 +1,61 @@
-// Role: Transitive root-origin provenance resolver for final pipeline output fields.
+// Role: Trace only the versions reachable from each output, never a later same-name assignment.
 import type { FieldOriginStep, FieldOriginTrace } from "./lineageTypes.js";
+import type { FieldMap, FieldValue, FieldWrite, TransferStage } from "./fieldTransferTypes.js";
+
+export interface ValueSource {
+  write: FieldWrite;
+  stage: TransferStage;
+}
+
+function stepFor({ write, stage }: ValueSource): FieldOriginStep {
+  return {
+    valueId: write.valueId, scopeId: stage.scopeId, stageIndex: stage.index,
+    assignmentIndex: write.assignmentIndex, action: write.action, command: stage.command.name,
+    inputs: write.inputs.map((i) => i.field),
+    inputValueIds: write.inputs.map((i) => i.valueId),
+    detail: write.detail ?? write.external,
+  };
+}
 
 export function buildOriginTraces(
-  finalFields: string[],
+  final: FieldMap,
   finalStage: number,
-  history: Map<string, FieldOriginStep[]>,
-  externalSources: Map<string, Set<string>>,
+  sources: ReadonlyMap<string, ValueSource>,
+  absent: ReadonlySet<string>,
 ): Record<string, FieldOriginTrace> {
-  const resolveRoots = (field: string, visited = new Set<string>()): { roots: Set<string>; externals: Set<string> } => {
+  const output: Array<[string, FieldOriginTrace]> = [];
+  const stepsByValue = new Map<string, FieldOriginStep>();
+  for (const [field, value] of final) {
     const roots = new Set<string>();
-    const externals = new Set<string>(externalSources.get(field) ?? []);
-    if (visited.has(field)) return { roots, externals };
-    visited.add(field);
-
-    const steps = history.get(field);
-    if (!steps || !steps.length) {
-      roots.add(field);
-      return { roots, externals };
-    }
-    const lastMeaningful = [...steps].reverse().find((s) => s.action !== "passthrough") ?? steps[steps.length - 1]!;
-    if (!lastMeaningful.inputs.length) {
-      roots.add(field);
-      return { roots, externals };
-    }
-    for (const inp of lastMeaningful.inputs) {
-      if (inp === field) {
-        const earlier = steps.find((s) => s.stageIndex < lastMeaningful.stageIndex && s.inputs.some((x) => x !== field));
-        if (earlier) {
-          for (const ei of earlier.inputs) {
-            const sub = resolveRoots(ei, new Set(visited));
-            sub.roots.forEach((r) => roots.add(r));
-            sub.externals.forEach((e) => externals.add(e));
-          }
-        } else {
-          roots.add(field);
-        }
-      } else {
-        const sub = resolveRoots(inp, new Set(visited));
-        sub.roots.forEach((r) => roots.add(r));
-        sub.externals.forEach((e) => externals.add(e));
+    const external = new Set<string>();
+    const steps: FieldOriginStep[] = [];
+    const visited = new Set<string>();
+    const stack: Array<[FieldValue, boolean]> = [[value, false]];
+    while (stack.length) {
+      const [current, done] = stack.pop()!;
+      const id = current.valueId;
+      const source = sources.get(id);
+      if (done && source) {
+        const step = stepsByValue.get(id) ?? stepFor(source);
+        stepsByValue.set(id, step);
+        steps.push(step);
+        continue;
       }
+      if (visited.has(id)) continue;
+      visited.add(id);
+      if (!source) {
+        if (!absent.has(id)) roots.add(current.field);
+        continue;
+      }
+      const { write } = source;
+      if (write.external) external.add(write.external);
+      if (!write.inputs.length) roots.add(write.field);
+      stack.push([current, true]);
+      for (let i = write.inputs.length - 1; i >= 0; i--) stack.push([write.inputs[i]!, false]);
     }
-    return { roots, externals };
-  };
-
-  const out: Record<string, FieldOriginTrace> = {};
-  for (const f of finalFields) {
-    const { roots, externals } = resolveRoots(f);
-    out[f] = {
-      field: f,
-      rootFields: [...roots].sort(),
-      externalSources: [...externals].sort(),
-      finalStage,
-      steps: history.get(f) ?? [],
-    };
+    output.push([field, {
+      field, finalStage, steps, rootFields: [...roots].sort(), externalSources: [...external].sort(),
+    }]);
   }
-  return out;
+  return Object.fromEntries(output);
 }

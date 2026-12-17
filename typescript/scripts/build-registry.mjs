@@ -45,7 +45,13 @@ function main() {
 
   const payload = {
     schemaVersion: '2.0',
-    splunkVersion: commandsCore.splunk_version ?? '10.0.1',
+    splunkVersion: commandsCore.splunk_version,
+    dialect: 'classic',
+    percentiles: functionsCore.percentiles,
+    commandDefaults: limitsCore.commandDefaults,
+    booleanSettings: limitsCore.booleanSettings,
+    profile10_0: limitsCore.profile10_0,
+    conflicts: limitsCore.conflicts,
     commands: sortKeys(defaultCommands),
     coreCommands: sortKeys(commandsCore.commands),
     commandAliases: sortKeys(defaultAliases),

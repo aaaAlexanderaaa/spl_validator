@@ -2,6 +2,7 @@
 import type {
   FilterNode,
   FilterStageSummary,
+  JsonSchemaNode,
   Locale,
   MacroExpansionRecord,
   StageLineage,
@@ -30,19 +31,32 @@ export interface FieldChipData {
 }
 
 export interface FieldMappingRow {
+  valueId?: string;
+  assignmentIndex?: number;
+  origStart?: number;
+  origEnd?: number;
+  origLine?: number;
   inputs: FieldChipData[];
   output: FieldChipData;
   exprShort?: string;
   exprFull?: string;
+  jsonPreview?: string;
+  jsonPreviewCompact?: string;
+  jsonSchema?: JsonSchemaNode;
 }
 
 export interface EvalBranchItem {
+  valueId?: string;
+  assignmentIndex?: number;
   id: string;
   stageIndex: number;
   targetField: string;
   inputs: FieldChipData[];
   exprShort: string;
   exprFull: string;
+  jsonPreview?: string;
+  jsonPreviewCompact?: string;
+  jsonSchema?: JsonSchemaNode;
   origStart: number;
   origEnd: number;
   origLine: number;
@@ -204,11 +218,9 @@ function formatFuncExpr(node: FilterNode, isZh: boolean): string {
 }
 
 function renderFilterInlineExpr(node: FilterNode, isZh: boolean): string {
-  if (node.kind === "and" && node.children?.length) {
-    return node.children.map((c) => renderFilterInlineExpr(c, isZh)).join(" AND ");
-  }
-  if (node.kind === "or" && node.children?.length) {
-    return `(${node.children.map((c) => renderFilterInlineExpr(c, isZh)).join(" OR ")})`;
+  if (["and", "or", "xor"].includes(node.kind) && node.children?.length) {
+    const parts = node.children.map(c => renderFilterInlineExpr(c, isZh));
+    return "(" + parts.join(" " + node.kind.toUpperCase() + " ") + ")";
   }
   if (node.kind === "not" && node.children?.[0]) {
     return `NOT ${renderFilterInlineExpr(node.children[0], isZh)}`;
@@ -238,7 +250,7 @@ function formatFilterLeaf(node: FilterNode, mode: "search" | "where" | "regex", 
       origEnd: node.end?.offset,
     };
   }
-  if (node.kind === "and" || node.kind === "or") {
+  if (node.kind === "and" || node.kind === "or" || node.kind === "xor") {
     const firstField = node.children?.find((c) => c.field)?.field;
     const full = renderFilterInlineExpr(node, isZh);
     return {

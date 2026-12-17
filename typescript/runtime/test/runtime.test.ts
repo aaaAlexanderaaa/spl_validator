@@ -72,7 +72,7 @@ describe("single-file dual-mode spl-validator.cjs", () => {
       assert.equal(bad.status, 1);
       assert.equal(JSON.parse(bad.stdout).valid, false);
 
-      const usageErr = spawnSync(process.execPath, [bundlePath, "--macros", "/nonexistent/macros.conf", "--spl", "index=a"], {
+      const usageErr = spawnSync(process.execPath, [bundlePath, "--macros", path.join(repo, "absent", "macros.conf"), "--spl", "index=a"], {
         encoding: "utf8",
       });
       assert.equal(usageErr.status, 2);
@@ -147,6 +147,9 @@ with SplValidatorClient(bundle_path=${JSON.stringify(bundlePath)}) as client:
     p = client.ping()
     v1 = client.validate("\`wrapped_idx\` | stats count BY host", strict=True, repo_dir=${JSON.stringify(repo)})
     v2 = client.validate("| stats count", strict=True)
+    live = client.validate("index=x |", live_editing=True, profile="10.0")
+    assert live["incomplete"] and live["profile"] == "10.0"
+    assert v1["profile"] == "10.4.4" and p["version"] == "1.2.0"
     print(json.dumps({"ping": p["status"], "v1": v1["valid"], "v2": v2["valid"]}))
 `;
       const run = spawnSync("python3", ["-c", pyScript], { encoding: "utf8" });
@@ -157,4 +160,25 @@ with SplValidatorClient(bundle_path=${JSON.stringify(bundlePath)}) as client:
       fs.rmSync(repo, { recursive: true, force: true });
     }
   });
+});
+
+it("uses submit mode and grouped 1.0 JSON via the bundled CLI", () => {
+  const run = (spl: string) => spawnSync(process.execPath, [bundlePath, "--format=json", "--spl", spl], {
+    encoding: "utf8",
+  });
+  const invalid = run("index=demo |");
+  assert.equal(invalid.status, 1);
+  const { errors } = JSON.parse(invalid.stdout);
+  assert.equal(errors[0].code, "SPL006");
+  assert.equal(errors[0].reasonId, "command.missing");
+  const valid = run("index=demo | eval a=1 | eval b=2 | stats perc99.95(b) AS p");
+  assert.equal(valid.status, 0);
+  const report = JSON.parse(valid.stdout);
+  assert.equal(report.profile, "10.4.4");
+  assert.equal(report.package_version, "1.2.0");
+  assert.equal(report.output_schema_version, "1.0");
+  const cards = report.diagnostics.filter((d: { codes: string[] }) => d.codes.includes("BEST008"));
+  assert.equal(cards.length, 1);
+  assert.ok(cards[0].codes.includes("OPT_MERGE_EVAL_CHAIN"));
+  assert.deepEqual(report.output_schema.fields.map((f: { field: string }) => f.field), ["p"]);
 });

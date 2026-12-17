@@ -1,221 +1,100 @@
-import type { Argument, Clause, Pipeline, Subsearch } from "../ast.js";
-import { CommandParser } from "../parser/commandParser.js";
-import { ParseError } from "../parser/parseError.js";
-import { KEYWORDS, type Token, TokenType } from "../tokens.js";
-import type { ValidationResult } from "../models/result.js";
-import { addError } from "../models/result.js";
-import { isKnownCommand } from "../registry.js";
+// Role: Extract only bracketed pipelines, preserving array literals and the parent grammar's branch role.
+import type { Pipeline, Subsearch, SubsearchRole } from "../ast.js";
+import { addError, type ValidationResult } from "../models/result.js";
+import { type Token, TokenType as T } from "../tokens.js";
 
-const DOTTED_SEGMENT_TYPES = new Set<TokenType>([TokenType.IDENTIFIER, ...Object.values(KEYWORDS)]);
+export function branchRole(parent: string, scalar = false): SubsearchRole {
+  switch (parent) {
+    case "join": return "relation";
+    case "append": return "rowAppend";
+    case "appendcols": return "colAppend";
+    case "appendpipe": return "inherit";
+    case "multisearch": return "streamBranch";
+    case "union": return "unionBranch";
+    case "foreach": return "template";
+    case "eval": case "fieldformat": case "where": return "scalar";
+    default: return scalar ? "scalar" : "predicate";
+  }
+}
 
-export function extractSingleSubsearch(
+export function extractSubsearches(
   argTokens: Token[],
   result: ValidationResult,
-  parseSimple: (tokens: Token[], r: ValidationResult) => Pipeline | null,
-): [Subsearch | null, Token[]] {
-  let bracketStart: number | null = null;
-  let bracketEnd: number | null = null;
-  let depth = 0;
-  for (let idx = 0; idx < argTokens.length; idx++) {
-    if (argTokens[idx]!.type === TokenType.LBRACKET) {
-      bracketStart = idx;
-      depth = 1;
-      for (let jdx = idx + 1; jdx < argTokens.length; jdx++) {
-        if (argTokens[jdx]!.type === TokenType.LBRACKET) depth += 1;
-        else if (argTokens[jdx]!.type === TokenType.RBRACKET) {
-          depth -= 1;
-          if (depth === 0) {
-            bracketEnd = jdx;
-            break;
-          }
-        }
-      }
+  parseChild: (tokens: Token[], r: ValidationResult) => Pipeline | null,
+  preservePlaceholder = false,
+  parent = "search",
+): [Subsearch[], Token[]] {
+  const subsearches: Subsearch[] = [];
+  const remaining: Token[] = [];
+  const calls: Array<{ name: string; arg: number }> = [];
+  let objectDepth = 0;
+  for (let i = 0; i < argTokens.length; i++) {
+    const token = argTokens[i]!;
+    const previous = argTokens[i - 1];
+    if (token.type === T.LBRACE) objectDepth++;
+    if (token.type === T.RBRACE && objectDepth) objectDepth--;
+    if (objectDepth) {
+      remaining.push(token);
+      continue;
+    }
+    const call = calls.at(-1);
+    if (token.type === T.LPAREN) calls.push({ name: previous?.value.toLowerCase() ?? "", arg: 0 });
+    if (token.type === T.RPAREN) calls.pop();
+    if (token.type === T.COMMA && call) call.arg++;
+    if (token.type === T.RBRACKET) {
+      addError(result, "SPL011", "Unexpected closing subsearch bracket ']'", token.start, token.end,
+        undefined, { reasonId: "subsearch.bracket" });
+      continue;
+    }
+    if (token.type !== T.LBRACKET) {
+      remaining.push(token);
+      continue;
+    }
+
+    let depth = 1;
+    let end = i + 1;
+    while (end < argTokens.length) {
+      if (argTokens[end]!.type === T.LBRACKET) depth++;
+      if (argTokens[end]!.type === T.RBRACKET && --depth === 0) break;
+      end++;
+    }
+    if (depth) {
+      addError(result, "SPL011", "Unclosed subsearch bracket '['", token.start, token.end,
+        "Add a closing ']' for the subsearch", { reasonId: "subsearch.bracket" });
       break;
     }
-  }
 
-  if (bracketStart === null) return [null, argTokens];
-  if (bracketEnd === null) {
-    const startTok = argTokens[bracketStart]!;
-    addError(
-      result,
-      "SPL011",
-      "Unclosed subsearch bracket '['",
-      startTok.start,
-      startTok.end,
-      "Add a closing ']' for the subsearch",
-    );
-    return [null, argTokens];
-  }
-
-  const inner = argTokens.slice(bracketStart + 1, bracketEnd);
-  const lbr = argTokens[bracketStart]!;
-  const rbr = argTokens[bracketEnd]!;
-  let innerPipeline: Pipeline | null = null;
-  if (inner.length) {
-    const eofPos = inner[inner.length - 1]!.end;
-    const innerTokens: Token[] = [
-      ...inner,
-      { type: TokenType.EOF, value: "", start: eofPos, end: eofPos },
-    ];
-    innerPipeline = parseSimple(innerTokens, result);
-  }
-  const subsearch: Subsearch = {
-    start: lbr.start,
-    end: rbr.end,
-    pipeline: innerPipeline,
-  };
-  const remaining = argTokens.slice(0, bracketStart).concat(argTokens.slice(bracketEnd + 1));
-  return [subsearch, remaining];
-}
-
-export function scanSearchKvOptions(searchTokens: Token[]): Record<string, unknown> {
-  const keys = new Set(["index", "sourcetype", "host", "source", "earliest", "latest"]);
-  const out: Record<string, unknown> = {};
-  let k = 0;
-  while (k < searchTokens.length) {
-    const tok = searchTokens[k]!;
-    if (tok.type === TokenType.IDENTIFIER && keys.has(tok.value.toLowerCase())) {
-      if (k + 1 < searchTokens.length && searchTokens[k + 1]!.type === TokenType.EQ) {
-        const key = tok.value;
-        const vIdx = k + 2;
-        if (vIdx >= searchTokens.length) break;
-        const v = searchTokens[vIdx]!;
-        if (v.type === TokenType.STRING) {
-          out[key] = v.value;
-          k = vIdx + 1;
-          continue;
-        }
-        if (v.type === TokenType.NUMBER) {
-          try {
-            out[key] = !v.value.includes(".") ? parseInt(v.value, 10) : parseFloat(v.value);
-          } catch {
-            out[key] = v.value;
-          }
-          k = vIdx + 1;
-          continue;
-        }
-        if (v.type === TokenType.MINUS || v.type === TokenType.PLUS) {
-          const sign = v.value;
-          if (
-            vIdx + 1 < searchTokens.length &&
-            (searchTokens[vIdx + 1]!.type === TokenType.NUMBER ||
-              searchTokens[vIdx + 1]!.type === TokenType.IDENTIFIER)
-          ) {
-            out[key] = sign + searchTokens[vIdx + 1]!.value;
-            k = vIdx + 2;
-            continue;
-          }
-          out[key] = sign;
-          k = vIdx + 1;
-          continue;
-        }
-        if (v.type === TokenType.TRUE) {
-          out[key] = true;
-          k = vIdx + 1;
-          continue;
-        }
-        if (v.type === TokenType.FALSE) {
-          out[key] = false;
-          k = vIdx + 1;
-          continue;
-        }
-        if (v.type === TokenType.IDENTIFIER || v.type === TokenType.MACRO) {
-          out[key] = v.value;
-          k = vIdx + 1;
-          continue;
-        }
-      }
-    }
-    k += 1;
-  }
-  return out;
-}
-
-export function coalesceDottedIdentifiers(rawTokens: Token[]): (Token | string)[] {
-  const out: (Token | string)[] = [];
-  let k = 0;
-  while (k < rawTokens.length) {
-    const t = rawTokens[k]!;
-    if (t.type === TokenType.IDENTIFIER) {
-      const parts = [t.value];
-      let kk = k;
-      while (
-        kk + 2 < rawTokens.length &&
-        rawTokens[kk + 1]!.type === TokenType.DOT &&
-        DOTTED_SEGMENT_TYPES.has(rawTokens[kk + 2]!.type)
-      ) {
-        parts.push(rawTokens[kk + 2]!.value);
-        kk += 2;
-      }
-      if (kk !== k) {
-        out.push(parts.join("."));
-        k = kk + 1;
-        continue;
-      }
-    }
-    out.push(t);
-    k += 1;
-  }
-  return out;
-}
-
-export function normalizePositionalArgTokens(rawTokens: Token[]): Token[] {
-  const out: Token[] = [];
-  let k = 0;
-  while (k < rawTokens.length) {
-    const t = rawTokens[k]!;
-    if (t.type === TokenType.COMMA) {
-      k += 1;
+    const inner = argTokens.slice(i + 1, end);
+    const close = argTokens[end]!;
+    if (call?.name === "json_delete" && call.arg > 0 &&
+        inner.every(t => t.type === T.STRING || t.type === T.COMMA)) {
+      // Let the expression grammar enforce quoting, commas and nonempty values.
+      for (let pos = i; pos <= end; pos++) remaining.push(argTokens[pos]!);
+      i = end;
       continue;
     }
-    if (t.type === TokenType.MINUS || t.type === TokenType.PLUS) {
-      if (k + 1 < rawTokens.length && DOTTED_SEGMENT_TYPES.has(rawTokens[k + 1]!.type)) {
-        const nxt = rawTokens[k + 1]!;
-        out.push({
-          type: TokenType.IDENTIFIER,
-          value: t.value + nxt.value,
-          start: t.start,
-          end: nxt.end,
-        });
-        k += 2;
-        continue;
+
+    const scalar = calls.some(c => c.name === "in" || c.name === "eval") ||
+      previous?.value.toLowerCase() === "in" ||
+      [T.EQ, T.EQEQ, T.LT, T.LTE, T.GT, T.GTE, T.NEQ].some(type => previous?.type === type);
+    const role = branchRole(parent, scalar);
+    let pipeline: Pipeline | null = null;
+    if (inner.length) {
+      // These two grammars consume the caller's rows. An unprefixed "eval" is a
+      // real command here, not a generating search or a list of search terms.
+      const start = inner[0]!.start;
+      if ((role === "inherit" || role === "template") && inner[0]!.type !== T.PIPE) {
+        inner.unshift({ type: T.PIPE, value: "|", start, end: start });
       }
-      k += 1;
-      continue;
+      const last = inner.at(-1)!.end;
+      inner.push({ type: T.EOF, value: "", start: last, end: last });
+      pipeline = parseChild(inner, result);
     }
-    out.push(t);
-    k += 1;
+    subsearches.push({ start: token.start, end: close.end, pipeline, role });
+    if (preservePlaceholder) {
+      remaining.push({ type: T.SUBSEARCH, value: "[subsearch]", start: token.start, end: close.end });
+    }
+    i = end;
   }
-  return out;
-}
-
-export function isPositionalArgToken(tok: Token): boolean {
-  return (
-    tok.type === TokenType.IDENTIFIER ||
-    tok.type === TokenType.STRING ||
-    tok.type === TokenType.NUMBER ||
-    tok.type === TokenType.STAR ||
-    tok.type === TokenType.MACRO
-  );
-}
-
-export function isCommandKeyword(tokenType: TokenType): boolean {
-  return tokenType === TokenType.WHERE;
-}
-
-export function appendMissingPipeError(result: ValidationResult, firstLeftover: Token): void {
-  if (
-    firstLeftover.type === TokenType.IDENTIFIER &&
-    isKnownCommand(firstLeftover.value.toLowerCase())
-  ) {
-    addError(
-      result,
-      "SPL012",
-      `Missing pipe '|' before command '${firstLeftover.value}'`,
-      firstLeftover.start,
-      firstLeftover.end,
-      `Did you forget a pipe '|' before '${firstLeftover.value}'?`,
-    );
-  }
+  return [subsearches, remaining];
 }

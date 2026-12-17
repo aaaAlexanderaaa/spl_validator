@@ -281,3 +281,22 @@ decisions = ["ADR-003"]
 sources = ["SRC-004", "SRC-005"]
 blocker_question = ""
 blocker_options = []
+
+[[milestones]]
+id = "M-12"
+domain = "classic-analysis"
+name = "Classic SPL 10.4.4 core and visuals 1.2.0"
+slot = "done"
+depends_on = ["M-08", "M-09", "M-10"]
+
+[[tasks]]
+id = "T-18"
+milestone = "M-12"
+title = "Unify syntax, scoped value flow, diagnostics and safe edits across the classic 1.2.0 packages"
+state = "done"
+human_check = "pending"
+specs = ["spec.core", "spec.workbench", "spec.runtime"]
+decisions = ["ADR-004"]
+sources = ["SRC-006"]
+blocker_question = ""
+blocker_options = []

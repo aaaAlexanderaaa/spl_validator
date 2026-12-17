@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "splunk_version": "10.0",
-  "source": "Reconciled against data/official_conf/help_splunk_10_0_snapshot.json",
+  "splunk_version": "10.4.4",
+  "source": "Classic evaluation and aggregate function pages (10.0, 10.2, 10.4); see docs/sources.toml.",
   "functions": {
     "abs": {
       "category": "evaluation",
@@ -137,7 +137,8 @@
       "max_args": null,
       "min_args": 2,
       "name": "case",
-      "syntax": "case(<cond>,<val>,...,<default>)"
+      "syntax": "case(<cond>,<val>,...,<default>)",
+      "pair_offset": 0
     },
     "ceil": {
       "category": "evaluation",
@@ -422,10 +423,11 @@
     "json_append": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_append",
-      "syntax": "json_append(<json>,<path>,<val>)"
+      "syntax": "json_append(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_array": {
       "category": "evaluation",
@@ -438,18 +440,18 @@
     "json_array_to_mv": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 1,
+      "max_args": 2,
       "min_args": 1,
       "name": "json_array_to_mv",
-      "syntax": "json_array_to_mv(<json-array>)"
+      "syntax": "json_array_to_mv(<json-array>[,<keep_quotes>])"
     },
     "json_delete": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 2,
+      "max_args": null,
       "min_args": 2,
       "name": "json_delete",
-      "syntax": "json_delete(<json>,<path>)"
+      "syntax": "json_delete(<json>,<path>,...)"
     },
     "json_entries": {
       "category": "evaluation",
@@ -462,26 +464,27 @@
     "json_extend": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_extend",
-      "syntax": "json_extend(<json>,<path>,<val>)"
+      "syntax": "json_extend(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_extract": {
       "category": "evaluation",
       "context": "eval",
       "max_args": null,
-      "min_args": 2,
+      "min_args": 1,
       "name": "json_extract",
-      "syntax": "json_extract(<json>,<path>,...)"
+      "syntax": "json_extract(<json>[,<path>...])"
     },
     "json_extract_exact": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 2,
-      "min_args": 2,
+      "max_args": null,
+      "min_args": 1,
       "name": "json_extract_exact",
-      "syntax": "json_extract_exact(<json>,<path>)"
+      "syntax": "json_extract_exact(<json>[,<key>...])"
     },
     "json_has_key": {
       "category": "evaluation",
@@ -513,23 +516,26 @@
       "max_args": null,
       "min_args": 0,
       "name": "json_object",
-      "syntax": "json_object(<key>,<val>,...)"
+      "syntax": "json_object(<key>,<val>,...)",
+      "pair_offset": 0
     },
     "json_set": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_set",
-      "syntax": "json_set(<json>,<path>,<val>)"
+      "syntax": "json_set(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_set_exact": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_set_exact",
-      "syntax": "json_set_exact(<json>,<path>,<val>)"
+      "syntax": "json_set_exact(<json>,<key>,<val>,...)",
+      "pair_offset": 1
     },
     "json_valid": {
       "category": "evaluation",
@@ -686,10 +692,10 @@
     "mv_to_json_array": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 1,
+      "max_args": 2,
       "min_args": 1,
       "name": "mv_to_json_array",
-      "syntax": "mv_to_json_array(<mv>)"
+      "syntax": "mv_to_json_array(<mv>[,<infer_types>])"
     },
     "mvappend": {
       "category": "evaluation",
@@ -750,10 +756,10 @@
     "mvmap": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": 2,
       "min_args": 2,
       "name": "mvmap",
-      "syntax": "mvmap(<mv>,<expr>,<var>)"
+      "syntax": "mvmap(<mv>,<expression>)"
     },
     "mvrange": {
       "category": "evaluation",
@@ -1007,9 +1013,9 @@
       "category": "evaluation",
       "context": "eval",
       "max_args": 2,
-      "min_args": 1,
+      "min_args": 2,
       "name": "spath",
-      "syntax": "spath(<field>,<path>)"
+      "syntax": "spath(<value>,<path>)"
     },
     "split": {
       "category": "evaluation",
@@ -1217,7 +1223,8 @@
       "max_args": null,
       "min_args": 2,
       "name": "validate",
-      "syntax": "validate(<condition>,<msg>,...)"
+      "syntax": "validate(<condition>,<msg>,...)",
+      "pair_offset": 0
     },
     "values": {
       "category": "statistical",
@@ -1277,5 +1284,16 @@
       "name": "sum",
       "syntax": "sum(<field>|eval(<expr>))"
     }
+  },
+  "percentiles": {
+    "prefixes": [
+      "perc",
+      "p",
+      "exactperc",
+      "upperperc"
+    ],
+    "fractional": true,
+    "min": 0,
+    "max": 100
   }
 }

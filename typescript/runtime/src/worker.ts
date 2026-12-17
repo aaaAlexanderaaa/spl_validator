@@ -5,6 +5,7 @@ import {
   expandMacros,
   applyFixes,
   buildValidationJsonDict,
+  DEFAULT_PROFILE,
   PACKAGE_VERSION,
 } from "@spl-validator/core";
 import type { ProjectContext } from "@spl-validator/core";
@@ -70,9 +71,14 @@ export async function runStdioWorker(): Promise<void> {
       } else if (req.method === "validate") {
         const spl = String(params.spl ?? "");
         const context = resolveWorkerContext(params);
+        if (params.profile !== undefined && params.profile !== "10.0" && params.profile !== DEFAULT_PROFILE) {
+          throw new Error("Unsupported classic SPL profile");
+        }
         const res = validate(spl, {
           strict: Boolean(params.strict ?? false),
           strictMacros: Boolean(params.strictMacros ?? false),
+          liveEditing: params.liveEditing === true,
+          profile: params.profile === "10.0" ? "10.0" : DEFAULT_PROFILE,
           context,
         });
         const payload = buildValidationJsonDict(res, res.ast, {

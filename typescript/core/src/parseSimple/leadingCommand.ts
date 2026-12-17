@@ -1,12 +1,11 @@
-// Role: Parse leading pipeline commands (implicit search, explicit generating command, or invalid non-generating first command).
-import type { Argument, Clause, Command, Pipeline, Subsearch } from "../ast.js";
-import { CommandParser } from "../parser/commandParser.js";
-import { ParseError } from "../parser/parseError.js";
-import { type Token, TokenType } from "../tokens.js";
-import { addError } from "../models/result.js";
+// Role: Disambiguate leading classic command names from implicit search fields.
+import type { Command, Pipeline } from "../ast.js";
+import { type Token, TokenType as T } from "../tokens.js";
 import type { ValidationResult } from "../models/result.js";
 import type { Registry } from "../registry.js";
-import { appendMissingPipeError, extractSingleSubsearch, scanSearchKvOptions } from "./helpers.js";
+import { extractSubsearches } from "./helpers.js";
+import { parsePipedCommandBody } from "./commandHandlers.js";
+import { startsPredicate } from "../validateSearch.js";
 
 export type SubPipelineParser = (
   tokens: Token[],
@@ -15,111 +14,34 @@ export type SubPipelineParser = (
 ) => Pipeline | null;
 
 export function parseLeadingCommand(
-  cmdTokens: Token[],
+  tokens: Token[],
   result: ValidationResult,
   registry: Registry,
   parseSub: SubPipelineParser,
 ): Command | null {
-  if (!cmdTokens.length) return null;
-
-  const firstToken = cmdTokens[0]!;
-  const startPos = firstToken.start;
-  const endPos = cmdTokens[cmdTokens.length - 1]!.end;
-  const options: Record<string, unknown> = {};
-  const clauses: Record<string, Clause> = {};
-  const args: Argument[] = [];
-  const parseChild = (t: Token[], r: ValidationResult) => parseSub(t, r, registry);
-
-  if (firstToken.type === TokenType.IDENTIFIER) {
-    const cmdName = firstToken.value.toLowerCase();
-    if (registry.isKnownCommand(cmdName) && !registry.isGeneratingCommand(cmdName)) {
-      return {
-        name: firstToken.value,
-        start: firstToken.start,
-        end: endPos,
-        options: {},
-        clauses: {},
-        args: [],
-        aggregations: [],
-        subsearch: null,
-      };
-    }
-
-    if (registry.isKnownCommand(cmdName)) {
-      let subsearch: Subsearch | null = null;
-      let argToks = cmdTokens.slice(1);
-      if (cmdTokens.length > 1) {
-        const [ss, rem] = extractSingleSubsearch(cmdTokens.slice(1), result, parseChild);
-        subsearch = ss;
-        argToks = rem;
-      }
-      parseSearchLikeArgs(argToks, options, args, result, cmdName === "search", true);
-      return {
-        name: firstToken.value,
-        start: firstToken.start,
-        end: endPos,
-        options,
-        clauses,
-        args,
-        aggregations: [],
-        subsearch,
-      };
-    }
-
-    const [subsearch, argToks] = extractSingleSubsearch(cmdTokens, result, parseChild);
-    parseSearchLikeArgs(argToks, options, args, result, true, true);
+  if (!tokens.length) return null;
+  const first = tokens[0]!;
+  const last = tokens.at(-1)!;
+  if (tokens.length === 1 && first.type === T.MACRO) {
     return {
-      name: "search",
-      start: startPos,
-      end: endPos,
-      options,
-      clauses,
-      args,
-      aggregations: [],
-      subsearch,
+      name: "macro", start: first.start, end: first.end, options: {}, clauses: {},
+      args: [{ value: first.value, start: first.start, end: first.end }], aggregations: [], subsearch: null,
     };
   }
-
-  const [subsearch, argToks] = extractSingleSubsearch(cmdTokens, result, parseChild);
-  parseSearchLikeArgs(argToks, options, args, result, true, false);
+  const explicit = (first.type === T.IDENTIFIER || first.type === T.WHERE) &&
+    registry.isKnownCommand(first.value) && !startsPredicate(tokens);
+  const name = explicit ? first.value : "search";
+  const canonical = registry.canonicalCommandName(name);
+  const [children, body] = extractSubsearches(
+    tokens.slice(explicit ? 1 : 0), result, (t, r) => parseSub(t, r, registry),
+    registry.evalExpressionCommands.has(canonical) || registry.statsAggregationCommands.has(canonical),
+    canonical,
+  );
+  const parsed = canonical === "search" ? { options: {}, clauses: {}, args: [], aggregations: [] } :
+    parsePipedCommandBody(name, body, first, last, result, registry);
   return {
-    name: "search",
-    start: startPos,
-    end: endPos,
-    options,
-    clauses,
-    args,
-    aggregations: [],
-    subsearch,
+    name, start: first.start, end: last.end, ...parsed,
+    subsearch: children[0] ?? null,
+    ...(children.length > 1 ? { subsearches: children } : {}),
   };
-}
-
-function parseSearchLikeArgs(
-  argToks: Token[],
-  options: Record<string, unknown>,
-  args: Argument[],
-  result: ValidationResult,
-  scanKv: boolean,
-  checkMissingPipe: boolean,
-): void {
-  const cmdParser = new CommandParser(argToks);
-  try {
-    Object.assign(options, cmdParser.parseOptions());
-    const remaining = cmdParser.getRemainingTokens();
-    for (const tok of remaining) {
-      args.push({ start: tok.start, end: tok.end, value: tok.value });
-    }
-    if (scanKv) {
-      Object.assign(options, scanSearchKvOptions(remaining));
-    }
-    if (checkMissingPipe && remaining[0]) {
-      appendMissingPipeError(result, remaining[0]);
-    }
-  } catch (e) {
-    if (e instanceof ParseError) {
-      addError(result, "SPL011", e.message, e.position, e.position);
-    } else {
-      throw e;
-    }
-  }
 }

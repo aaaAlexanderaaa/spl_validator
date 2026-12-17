@@ -7,7 +7,7 @@ export interface DisplayFilterNode {
   id: string;
   /** Original leaf ID in the source AST (used to share interactive truth toggles across Keep/Drop modes). */
   sourceId: string;
-  kind: "and" | "or" | "not" | "leaf";
+  kind: "and" | "or" | "xor" | "not" | "leaf";
   negated?: boolean;
   field?: string;
   operator?: string;
@@ -60,9 +60,8 @@ export function isPassThroughFilter(node: FilterNode): boolean {
 }
 
 export function hasMixedPrecedence(node: FilterNode): boolean {
-  if ((node.kind === "and" || node.kind === "or") && node.children?.length) {
-    const opp = node.kind === "and" ? "or" : "and";
-    if (node.children.some((c) => c.kind === opp)) return true;
+  if ((node.kind === "and" || node.kind === "or" || node.kind === "xor") && node.children?.length) {
+    if (node.children.some(c => c.kind !== node.kind && ["and", "or", "xor"].includes(c.kind))) return true;
     return node.children.some(hasMixedPrecedence);
   }
   if (node.kind === "not" && node.children?.[0]) return hasMixedPrecedence(node.children[0]);
@@ -130,6 +129,10 @@ function formatLeafExpr(
       hintZh: pos.hintZh ? `${pos.hintZh}（${keepNullHint.zh}）` : keepNullHint.zh,
       hintEn: pos.hintEn ? `${pos.hintEn} (${keepNullHint.en})` : keepNullHint.en,
     };
+  }
+  if (mode === "regex" && node.kind === "predicate" && node.field) {
+    const op = (node.operator === "!=") !== negated ? "!=" : "=";
+    return { expr: `regex ${node.field} ${op} ${node.value ?? ""}` };
   }
   if (node.kind === "predicate" && node.field && node.operator) {
     if (!negated) return { expr: `${node.field} ${node.operator} ${node.value ?? ""}`.trim() };
@@ -202,7 +205,7 @@ export function buildDisplayFilterTree(
       // Eliminate double negation in both modes
       if (neg) return walk(inner, false, comment);
       // In Keep mode, keep compound NOT (A AND B) / NOT (A OR B) intact as a rose exclusion box!
-      if (polarity === "keep" && (inner.kind === "and" || inner.kind === "or") && inner.children?.length) {
+      if (polarity === "keep" && (inner.kind === "and" || inner.kind === "or" || inner.kind === "xor") && inner.children?.length) {
         const innerTree = walk(inner, false);
         return {
           id: `${polarity}-${n.id}`,
@@ -218,6 +221,18 @@ export function buildDisplayFilterTree(
         };
       }
       return walk(inner, true, comment);
+    }
+
+    if (n.kind === "xor" && n.children?.length) {
+      // NOT (a XOR b) must not be flattened into OR or distributed to both operands.
+      const xor: DisplayFilterNode = {
+        id: `${polarity}-${n.id}`, sourceId: n.id, kind: "xor", comment, exprText: "XOR",
+        tags: [], children: n.children.map(child => walk(child, false)), startOffset, endOffset,
+      };
+      return neg ? {
+        id: `${xor.id}-not`, sourceId: n.id, kind: "not", negated: true, exprText: "NOT",
+        tags: [], children: [xor], startOffset, endOffset,
+      } : xor;
     }
 
     if ((n.kind === "and" || n.kind === "or") && n.children?.length) {
@@ -347,7 +362,7 @@ export function buildUnifiedFilterOverview(
 /**
  * Format an unambiguous single-line formula with explicit parentheses from a DisplayFilterNode tree.
  */
-export function formatDisplayFormula(node: DisplayFilterNode, parentOp?: "and" | "or" | "not"): string {
+export function formatDisplayFormula(node: DisplayFilterNode, parentOp?: "and" | "or" | "xor" | "not"): string {
   if (node.kind === "leaf") {
     if (
       node.negated &&
@@ -368,9 +383,9 @@ export function formatDisplayFormula(node: DisplayFilterNode, parentOp?: "and" |
     if (!inner) return "NOT ()";
     return `NOT (${formatDisplayFormula(inner, "not")})`;
   }
-  if (node.kind === "and" || node.kind === "or") {
-    const joiner = node.kind === "and" ? " AND " : " OR ";
-    const inner = (node.children ?? []).map((c) => formatDisplayFormula(c, node.kind as "and" | "or")).join(joiner);
+  if (node.kind === "and" || node.kind === "or" || node.kind === "xor") {
+    const joiner = " " + node.kind.toUpperCase() + " ";
+    const inner = (node.children ?? []).map((c) => formatDisplayFormula(c, node.kind as "and" | "or" | "xor")).join(joiner);
     return parentOp && parentOp !== node.kind && parentOp !== "not" ? `(${inner})` : inner;
   }
   return node.exprText;
@@ -412,6 +427,8 @@ export function evaluateFilterTree(
     if (n.kind === "and") {
       if (childVals.includes(false)) out = false;
       else if (childVals.length > 0 && childVals.every((v) => v === true)) out = true;
+    } else if (n.kind === "xor") {
+      if (childVals.length === 2 && !childVals.includes(null)) out = childVals[0] !== childVals[1];
     } else if (n.kind === "or") {
       if (childVals.includes(true)) out = true;
       else if (childVals.length > 0 && childVals.every((v) => v === false)) out = false;

@@ -1,101 +1,99 @@
-// Role: Clause and expression field extractors supporting pipeline field-lineage tracking.
-import type { Command } from "../ast.js";
+// Role: Project typed SPL command slots and expression references into reusable field metadata.
+import type { Aggregation, Command } from "../ast.js";
 import type { Expression } from "../parser/expressionTypes.js";
-import { Lexer } from "../lexer.js";
-import { TokenType } from "../tokens.js";
 import type { Registry } from "../registry.js";
 import type { StageCategory } from "./lineageTypes.js";
+import type { TojsonFields } from "./fieldTransferTypes.js";
 
-export const DEFAULT_EVENT_FIELDS = ["_time", "_raw", "host", "source", "sourcetype", "index"];
-export const ORCHESTRATING_CMDS = new Set([
-  "append",
-  "appendcols",
-  "appendpipe",
-  "join",
-  "union",
-  "multisearch",
-  "map",
-  "foreach",
-  "localop",
-  "redistribute",
-]);
-export const TRANSFORMING_DROP_CMDS = new Set([
-  "stats",
-  "chart",
-  "timechart",
-  "top",
-  "rare",
-  "sistats",
-  "sichart",
-  "sitimechart",
-  "geostats",
-  "tstats",
-  "mstats",
-  "contingency",
-]);
+export const DEFAULT_EVENT_FIELDS = Object.freeze(["_time", "_raw", "host", "source", "sourcetype", "index", "_indextime"]);
 
-export function collectExprFields(
-  expr: Expression | null | undefined,
-  out: Set<string>,
-  spl?: string,
-): void {
+function vocabulary(...items: string[]) {
+  return Object.freeze({ has: (item: string) => items.includes(item) });
+}
+
+export const ORCHESTRATING_CMDS = vocabulary(
+  "append", "appendcols", "appendpipe", "join", "union", "multisearch", "map",
+  "foreach", "localop", "redistribute",
+);
+export const TRANSFORMING_DROP_CMDS = vocabulary(
+  "stats", "chart", "timechart", "top", "rare", "sistats", "sichart",
+  "sitimechart", "geostats", "tstats", "mstats", "contingency",
+);
+
+export function collectExprFields(expr: Expression | null | undefined, out: Set<string>, spl?: string): void {
   if (!expr) return;
-  switch (expr.kind) {
-    case "FieldRef":
-      if (expr.name && expr.name !== "*") out.add(expr.name);
-      break;
-    case "Literal":
-      if (
-        expr.type === "string" &&
-        typeof expr.value === "string" &&
-        expr.value.trim() &&
-        spl &&
-        expr.start &&
-        spl[expr.start.offset] === "'"
-      ) {
-        out.add(expr.value);
-      }
-      break;
-    case "Assignment":
-      collectExprFields(expr.value, out, spl);
-      break;
-    case "BinaryOp":
-      collectExprFields(expr.left, out, spl);
-      collectExprFields(expr.right, out, spl);
-      break;
-    case "UnaryOp":
-      collectExprFields(expr.operand, out, spl);
-      break;
-    case "FunctionCall":
-      for (const a of expr.args) collectExprFields(a, out, spl);
-      break;
+  const stack: Expression[] = [expr];
+  while (stack.length) {
+    const node = stack.pop()!;
+    switch (node.kind) {
+      case "FieldRef":
+        if (node.name && node.name !== "*") out.add(node.name);
+        break;
+      case "Literal":
+        // Older ASTs used Literal for single-quoted references.
+        if (node.type === "string" && typeof node.value === "string" && node.value && spl?.[node.start.offset] === "'") {
+          out.add(node.value);
+        }
+        break;
+      case "Assignment":
+        stack.push(node.value);
+        break;
+      case "BinaryOp":
+        stack.push(node.right, node.left);
+        break;
+      case "UnaryOp":
+        stack.push(node.operand);
+        break;
+      case "FunctionCall":
+        for (let i = node.args.length - 1; i >= 0; i--) stack.push(node.args[i]!);
+        break;
+    }
   }
 }
 
 export function formatExpr(expr: Expression | null | undefined, spl?: string): string {
   if (!expr) return "";
-  switch (expr.kind) {
-    case "FieldRef":
-      return expr.name;
-    case "Literal":
-      if (expr.type === "string" && spl && expr.start && spl[expr.start.offset] === "'") {
-        return `'${String(expr.value)}'`;
-      }
-      return expr.type === "string" ? JSON.stringify(expr.value) : String(expr.value);
-    case "UnaryOp":
-      return `${expr.operator}${expr.operator === "NOT" ? " " : ""}${formatExpr(expr.operand, spl)}`;
-    case "BinaryOp":
-      return `${formatExpr(expr.left, spl)} ${expr.operator} ${formatExpr(expr.right, spl)}`;
-    case "FunctionCall":
-      return `${expr.name}(${expr.args.map((a) => formatExpr(a, spl)).join(", ")})`;
-    case "Assignment":
-      return `${expr.field_name} = ${formatExpr(expr.value, spl)}`;
+  const parts: string[] = [];
+  const stack: Array<Expression | string> = [expr];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (typeof node === "string") {
+      parts.push(node);
+      continue;
+    }
+    switch (node.kind) {
+      case "FieldRef":
+        parts.push(node.name);
+        break;
+      case "Literal":
+        if (node.type === "string" && spl?.[node.start.offset] === "'") parts.push("'" + String(node.value) + "'");
+        else parts.push(node.type === "string" ? JSON.stringify(node.value) : String(node.value));
+        break;
+      case "UnaryOp":
+        stack.push(node.operand, node.operator === "NOT" ? "NOT " : node.operator);
+        break;
+      case "BinaryOp":
+        stack.push(node.right, " " + node.operator + " ", node.left);
+        break;
+      case "FunctionCall":
+        stack.push(")");
+        for (let i = node.args.length - 1; i >= 0; i--) {
+          stack.push(node.args[i]!);
+          if (i) stack.push(", ");
+        }
+        stack.push(node.name + "(");
+        break;
+      case "Assignment":
+        stack.push(node.value, node.field_name + " = ");
+        break;
+    }
   }
+  return parts.join("");
 }
 
 export function commandSlice(spl: string, cmd: Command): string {
-  const raw = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1)).trim();
-  return raw.length > 96 ? `${raw.slice(0, 93)}...` : raw || cmd.name;
+  const raw = spl.slice(cmd.start.offset, cmd.end.offset).trim();
+  return raw.length > 96 ? raw.slice(0, 93) + "..." : raw || cmd.name;
 }
 
 export function classifyStage(canonical: string, registry: Registry): StageCategory {
@@ -106,180 +104,149 @@ export function classifyStage(canonical: string, registry: Registry): StageCateg
   return "streaming";
 }
 
-export function parseRenamePairs(spl: string, cmd: Command): Array<[string, string]> {
-  const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-  const toks = new Lexer(slice)
-    .tokenize()
-    .filter((t) => t.type !== TokenType.EOF && t.type !== TokenType.COMMA);
+export function stringArgs(cmd: Command): string[] {
+  return cmd.args.flatMap(({ value }) => typeof value === "string" && value && value !== "," ? [value] : []);
+}
+
+/** Keep the dedup grouping keys distinct from the optional order and count. */
+export function orderingSlots(cmd: Command) {
+  const args = stringArgs(cmd);
+  const count = /^\d+$/.test(args[0] ?? "") ? args.shift() : undefined;
+  const split = args.findIndex((a, i) => i > 0 && i + 1 < args.length && a.toLowerCase() === "sortby");
+  const fields = (names: string[]) => names.map(f =>
+    f.replace(/^[+-]/, "").replace(/^(?:str|num|ip|auto)\((.+)\)$/i, "$1")
+  ).filter(f => f && !/^\d+$/.test(f) && !/^desc$/i.test(f));
+  const keys = fields(split < 0 ? args : args.slice(0, split));
+  const order = split < 0 ? [] : fields(args.slice(split + 1));
+  return { count, keys, order, reads: [...new Set([...keys, ...order])] };
+}
+
+export function boolOpt(value: unknown, fallback = false): boolean {
+  if (value == null) return fallback;
+  return /^(?:true|t|1|yes)$/i.test(String(value));
+}
+
+export function parseRenamePairs(_spl: string, cmd: Command): Array<[string, string]> {
+  if (cmd.renamePairs?.length) return cmd.renamePairs.map((p) => [p.old_name, p.new_name]);
+  const args = stringArgs(cmd);
   const pairs: Array<[string, string]> = [];
-  for (let i = 1; i + 2 < toks.length; i++) {
-    if (toks[i + 1]!.type === TokenType.AS) {
-      pairs.push([toks[i]!.value, toks[i + 2]!.value]);
-      i += 2;
-    }
+  for (let i = 0; i + 1 < args.length; i += 2) {
+    const from = args[i]!;
+    if (args[i + 1]!.toUpperCase() === "AS" && args[i + 2]) i++;
+    pairs.push([from, args[i + 1]!]);
   }
   return pairs;
 }
 
-export function parseLookupClause(spl: string, cmd: Command): {
-  table: string | null;
-  keys: Array<{ lookupCol: string; eventField: string }>;
-  outputs: Array<{ lookupCol: string; destField: string }>;
-} {
-  const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-  const toks = new Lexer(slice)
-    .tokenize()
-    .filter((t) => t.type !== TokenType.EOF && t.type !== TokenType.COMMA);
-  const posToks: Array<{ type: TokenType; value: string }> = [];
-  for (let i = 1; i < toks.length; i++) {
-    if (toks[i]!.type === TokenType.IDENTIFIER && toks[i + 1]?.type === TokenType.EQ) {
-      i += 2;
-      continue;
-    }
-    posToks.push({ type: toks[i]!.type, value: toks[i]!.value });
-  }
-  let table = posToks[0]?.value ?? null;
-  let startIdx = 1;
-  while (
-    table &&
-    startIdx + 1 < posToks.length &&
-    posToks[startIdx]!.type === TokenType.DOT &&
-    (posToks[startIdx + 1]!.type === TokenType.IDENTIFIER || posToks[startIdx + 1]!.type === TokenType.STRING)
-  ) {
-    table = `${table}.${posToks[startIdx + 1]!.value}`;
-    startIdx += 2;
-  }
+export function parseLookupClause(spl: string, cmd: Command) {
+  const [table, ...slots] = cmd.args.flatMap((arg) => {
+    if (typeof arg.value !== "string" || !arg.value) return [];
+    const quote = "quote" in arg ? arg.quote : spl?.[arg.start.offset];
+    const quoted = quote === "'" || quote === '"';
+    const keyword = !quoted && /^(?:AS|OUTPUT|OUTPUTNEW)$/i.test(arg.value) ? arg.value.toUpperCase() : "";
+    return [{ name: arg.value, keyword }];
+  });
   const keys: Array<{ lookupCol: string; eventField: string }> = [];
   const outputs: Array<{ lookupCol: string; destField: string }> = [];
+  let invalid = !table;
+  let outputNew = false;
   let inOutput = false;
-  for (let i = startIdx; i < posToks.length; i++) {
-    const t = posToks[i]!;
-    const u = t.value.toUpperCase();
-    if (t.type === TokenType.OUTPUT || t.type === TokenType.OUTPUTNEW || u === "OUTPUT" || u === "OUTPUTNEW") {
+  for (let i = 0; i < slots.length; i++) {
+    const { name, keyword } = slots[i]!;
+    if (keyword === "OUTPUT" || keyword === "OUTPUTNEW") {
+      if (inOutput || !keys.length) invalid = true;
+      outputNew = keyword === "OUTPUTNEW";
       inOutput = true;
       continue;
     }
-    if (t.type !== TokenType.IDENTIFIER && t.type !== TokenType.STRING) continue;
-    let alias = t.value;
-    if (posToks[i + 1] && (posToks[i + 1]!.type === TokenType.AS || posToks[i + 1]!.value.toUpperCase() === "AS")) {
-      if (posToks[i + 2]) {
-        alias = posToks[i + 2]!.value;
-        i += 2;
-      }
-    }
-    if (inOutput) outputs.push({ lookupCol: t.value, destField: alias });
-    else keys.push({ lookupCol: t.value, eventField: alias });
-  }
-  return { table, keys, outputs };
-}
-
-export function extractRexCaptures(spl: string, cmd: Command): {
-  sourceField: string;
-  captures: string[];
-  isSed: boolean;
-} {
-  const sourceField = typeof cmd.options["field"] === "string" ? String(cmd.options["field"]) : "_raw";
-  const isSed = String(cmd.options["mode"] ?? "").toLowerCase() === "sed";
-  const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-  const captures: string[] = [];
-  const re = /\(\?<([A-Za-z_][A-Za-z0-9_.]*)>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(slice)) !== null) {
-    if (!captures.includes(m[1]!)) captures.push(m[1]!);
-  }
-  return { sourceField, captures, isSed };
-}
-
-export function parseFieldProjection(spl: string, cmd: Command): { isExclude: boolean; listed: string[] } {
-  const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-  const toks = new Lexer(slice).tokenize().filter((t) => t.type !== TokenType.EOF && t.type !== TokenType.COMMA);
-  let isExclude = false;
-  const listed: string[] = [];
-  for (let t = 1; t < toks.length; t++) {
-    const tok = toks[t]!;
-    if (tok.type === TokenType.MINUS) {
-      isExclude = true;
+    if (keyword === "AS") {
+      invalid = true;
       continue;
     }
-    if (tok.type === TokenType.PLUS) {
-      isExclude = false;
-      continue;
-    }
-    if (tok.type === TokenType.STAR) listed.push("*");
-    else if (tok.type === TokenType.IDENTIFIER || tok.type === TokenType.STRING) listed.push(tok.value);
-  }
-  return { isExclude, listed };
-}
-
-export function parseTstatsClause(spl: string, cmd: Command): {
-  outputs: Array<{ fn: string; field: string | null; alias: string }>;
-  byFields: string[];
-} {
-  const slice = spl.slice(cmd.start.offset, Math.min(spl.length, cmd.end.offset + 1));
-  const toks = new Lexer(slice).tokenize().filter((t) => t.type !== TokenType.EOF && t.type !== TokenType.COMMA);
-  const outputs: Array<{ fn: string; field: string | null; alias: string }> = [];
-  const byFields: string[] = [];
-  let section: "aggs" | "where" | "by" = "aggs";
-
-  for (let i = 1; i < toks.length; i++) {
-    const t = toks[i]!;
-    const u = t.value.toUpperCase();
-    if (section === "aggs" && (u === "WHERE" || u === "FROM" || u === "GROUPBY")) {
-      section = u === "GROUPBY" ? "by" : "where";
-      continue;
-    }
-    if (u === "BY" || u === "GROUPBY") {
-      section = "by";
-      continue;
-    }
-    if (section === "aggs") {
-      if (t.type === TokenType.IDENTIFIER && toks[i + 1]?.type === TokenType.EQ) {
-        i += 2;
+    let alias = name;
+    if (slots[i + 1]?.keyword === "AS") {
+      const target = slots[i + 2];
+      if (!target || target.keyword) {
+        invalid = true;
         continue;
       }
-      if (t.type === TokenType.IDENTIFIER) {
-        const fn = t.value;
-        let field: string | null = null;
-        if (toks[i + 1]?.type === TokenType.LPAREN) {
-          let depth = 1;
-          const inner: string[] = [];
-          let j = i + 2;
-          while (j < toks.length && depth > 0) {
-            if (toks[j]!.type === TokenType.LPAREN) depth += 1;
-            else if (toks[j]!.type === TokenType.RPAREN) depth -= 1;
-            if (depth > 0) inner.push(toks[j]!.value);
-            j += 1;
-          }
-          field = inner.join("") || null;
-          i = j - 1;
-        }
-        let alias = field ? `${fn}(${field})` : fn;
-        if (toks[i + 1] && (toks[i + 1]!.type === TokenType.AS || toks[i + 1]!.value.toUpperCase() === "AS") && toks[i + 2]) {
-          alias = toks[i + 2]!.value;
-          i += 2;
-        }
-        outputs.push({ fn, field, alias });
-      }
-    } else if (section === "by") {
-      if (t.type === TokenType.IDENTIFIER && toks[i + 1]?.type === TokenType.EQ) {
-        i += 2;
-        continue;
-      }
-      if (t.type === TokenType.IDENTIFIER || t.type === TokenType.STRING) {
-        if (!byFields.includes(t.value)) byFields.push(t.value);
-      }
+      alias = target.name;
+      i += 2;
+    }
+    if (inOutput) outputs.push({ lookupCol: name, destField: alias });
+    else keys.push({ lookupCol: name, eventField: alias });
+  }
+  invalid ||= !keys.length || (inOutput && !outputs.length);
+  return { table: table?.name ?? null, keys, outputs, outputNew, invalid };
+}
+
+export function extractRexCaptures(_spl: string, cmd: Command) {
+  const sourceField = String(cmd.options.field ?? "_raw");
+  const isSed = String(cmd.options.mode ?? "").toLowerCase() === "sed";
+  const captures = new Set<string>();
+  // Inspect capture declarations as text, never compile/evaluate an SPL regex.
+  for (const pattern of isSed ? [] : stringArgs(cmd)) {
+    let inClass = false;
+    for (let i = 0; i < pattern.length; i++) {
+      if (pattern[i] === "\\") { i++; continue; }
+      if (pattern[i] === "[") inClass = true;
+      if (pattern[i] === "]") inClass = false;
+      if (inClass || !pattern.startsWith("(?", i)) continue;
+      const match = /^\(\?(?:P?<([a-z_][\w.]*)>|'([a-z_][\w.]*)')/i.exec(pattern.slice(i));
+      if (match) captures.add(match[1] ?? match[2]!);
     }
   }
-  return { outputs, byFields };
+  const offsetField = typeof cmd.options.offset_field === "string" ? cmd.options.offset_field : undefined;
+  return { sourceField, captures: [...captures], isSed, offsetField, multivalue: Number(cmd.options.max_match ?? 1) !== 1 };
+}
+
+export function parseFieldProjection(_spl: string, cmd: Command) {
+  const args = stringArgs(cmd);
+  return {
+    isExclude: Boolean(args[0]?.startsWith("-")),
+    listed: args.map((name) => name.replace(/^[+-]/, "")).filter(Boolean),
+  };
+}
+
+export function aggregationName(agg: Aggregation): string {
+  if (agg.alias) return agg.alias;
+  if (agg.wrappedEval) return agg.function + "(eval(" + agg.args.map((a) => formatExpr(a)).join(", ") + "))";
+  const field = agg.agg_field ?? agg.args.map((a) => formatExpr(a)).join(", ");
+  return field ? agg.function + "(" + field + ")" : agg.function;
+}
+
+export function parseTstatsClause(_spl: string, cmd: Command) {
+  const outputs = boolOpt(cmd.options.prestats) ? [] : cmd.aggregations.map((agg) => ({
+    fn: agg.function, field: agg.agg_field, alias: aggregationName(agg),
+  }));
+  return { outputs, byFields: [...(cmd.clauses.BY?.fields ?? [])] };
 }
 
 export function extractJoinKeys(cmd: Command): string[] {
-  const keys: string[] = [];
-  for (const arg of cmd.args) {
-    if (typeof arg.value === "string") {
-      const v = arg.value.trim();
-      if (v && !v.includes("=") && !v.startsWith("[")) keys.push(v);
-    }
+  const refs = new Set<string>();
+  if (cmd.clauses.WHERE?.condition) {
+    collectExprFields(cmd.clauses.WHERE.condition, refs);
+    const left = String(cmd.options.left ?? "") + ".";
+    const right = String(cmd.options.right ?? "") + ".";
+    return [...refs].filter((f) => !f.startsWith(right)).map((f) => f.startsWith(left) ? f.slice(left.length) : f);
   }
-  return keys;
+  return stringArgs(cmd).filter((name) => !name.includes("=") && !name.startsWith("[") && !/^(?:inputlookup|datamodel|savedsearch):/i.test(name));
+}
+
+export function parseTojsonClause(_spl: string, cmd: Command): TojsonFields {
+  const fields: string[] = [];
+  const types: Record<string, string> = Object.create(null);
+  for (const token of stringArgs(cmd)) {
+    const typed = /^(auto|str|num|bool|json|none)\((.+)\)$/i.exec(token);
+    const name = typed ? typed[2]! : token;
+    fields.push(name);
+    if (typed) types[name] = typed[1]!.toLowerCase();
+  }
+  return {
+    outputField: String(cmd.options.output_field || "_raw"),
+    includeInternal: boolOpt(cmd.options.include_internal),
+    fields, types,
+    defaultType: String(cmd.options.default_type ?? "none").toLowerCase(),
+    fillNull: boolOpt(cmd.options.fill_null),
+  };
 }

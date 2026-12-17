@@ -1,4 +1,5 @@
-// Role: Render on-demand slide-over drawers (Environment/Conf & Splunk 10.0 Reference) and update the Editor-First bottom status strip.
+// Role: Render on-demand slide-over drawers (Environment/Conf & Classic SPL reference · archived 10.0 links) and update the Editor-First bottom status strip.
+import { isPerformanceCard } from "./stageEvidence.js";
 import type { FieldLineageGraph, IndexSchemaRecord, Locale, MacroDefinition, ValidationResult } from "@spl-validator/core";
 import { renderContextPanel } from "./contextView.js";
 import { renderConfPanel } from "./confView.js";
@@ -80,7 +81,7 @@ export function renderStudioDrawer(ctx: DrawerRenderContext): void {
   }
 
   if (ctx.activeDrawer === "ref" && ctx.referenceRenderer) {
-    headLeft.innerHTML = `<strong style="font-size:13px">${isZh ? "Splunk 10.0 官方速查手册" : "Splunk 10.0 Reference"}</strong>`;
+    headLeft.innerHTML = `<strong style="font-size:13px">${isZh ? "经典 SPL 速查 · 10.0 归档链接" : "Classic SPL reference · archived 10.0 links"}</strong>`;
     const activeCmds = new Set((ctx.lastResult.ast?.commands ?? []).map((c) => c.name.toLowerCase()));
     ctx.referenceRenderer(body, {
       locale: ctx.locale,
@@ -101,14 +102,21 @@ export function updateStudioChrome(
   const str = getStrings(locale);
   const isZh = locale === "zh-CN";
 
+  const groups = res.diagnostics ?? [];
+  const eN = groups.filter(g => g.root.severity === "error").length;
+  const oN = groups.filter(g => g.root.severity !== "error" && isPerformanceCard(g)).length;
+  const wN = groups.length - eN - oN;
   const pill = root.querySelector<HTMLElement>('[data-role="status"]');
   if (pill) {
     if (!res.is_valid) {
       pill.dataset.state = "invalid";
-      pill.textContent = str.statusInvalid(res.errors.length, res.warnings.length);
-    } else if (res.warnings.length || (res.optimizations?.length ?? 0) > 0) {
+      pill.textContent = str.statusInvalid(eN, wN + oN);
+    } else if (res.incomplete) {
       pill.dataset.state = "warn";
-      pill.textContent = str.statusValidWarn(res.warnings.length + (res.optimizations?.length ?? 0));
+      pill.textContent = isZh ? "待补充管道命令" : "Command pending";
+    } else if (wN + oN) {
+      pill.dataset.state = "warn";
+      pill.textContent = str.statusValidWarn(wN + oN);
     } else {
       pill.dataset.state = "valid";
       pill.textContent = str.statusValid;
@@ -127,9 +135,6 @@ export function updateStudioChrome(
 
   const countsEl = root.querySelector<HTMLElement>('[data-role="status-counts"]');
   if (countsEl) {
-    const eN = res.errors.length;
-    const wN = res.warnings.length;
-    const oN = res.optimizations?.length ?? 0;
     countsEl.innerHTML =
       `<button type="button" class="wb-btn wb-btn--ghost" data-open-tray="1" style="color:${eN ? "var(--spl-err)" : "var(--spl-ok)"}">${isZh ? `错误 ${eN}` : `Errors ${eN}`}</button>` +
       `<button type="button" class="wb-btn wb-btn--ghost" data-open-tray="1" style="color:${wN ? "var(--spl-warn)" : "var(--spl-text-soft)"}">${isZh ? `提醒 ${wN}` : `Notices ${wN}`}</button>` +
@@ -139,7 +144,7 @@ export function updateStudioChrome(
 
   const fixBtn = root.querySelector<HTMLButtonElement>('[data-action="quick-fix"]');
   if (fixBtn) {
-    const fLen = res.fixes?.length ?? 0;
+    const fLen = res.fixes?.filter(f => f.safe).length ?? 0;
     fixBtn.hidden = fLen === 0;
     if (fLen) fixBtn.textContent = isZh ? `一键修复 (${fLen})` : `AutoFix (${fLen})`;
   }

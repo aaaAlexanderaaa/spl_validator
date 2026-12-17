@@ -57,7 +57,7 @@ export interface ReferenceBundle {
 }
 
 export const REFERENCE_DATA: ReferenceBundle = {
-  "splunkVersion": "10.0.1",
+  "splunkVersion": "10.4.4",
   "commandCount": 161,
   "functionCount": 155,
   "officialUrls": {
@@ -1914,7 +1914,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "summaryZh": "",
       "shortdesc": "Runs an external Python-implemented search command.",
       "syntax": "script <script-name-arg> (<script-arg> )* (<maxinputs-opt>)?",
-      "example": "... | script python myscript myarg1 myarg2 | sendemail to=david@splunk.com",
+      "example": "... | script python myscript myarg1 myarg2 | sendemail to=user3@example.org",
       "exampleComment": "Run the Python script \"myscript\" with arguments, myarg1 and myarg2; then, email the results.",
       "aliases": [
         "run"
@@ -1942,7 +1942,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "summaryZh": "按关键词、字段条件与布尔逻辑过滤事件（优先级：NOT > OR > AND）",
       "shortdesc": "Filters results using keywords, quoted phrases, wildcards, and key/value expressions.",
       "syntax": "search <logical-expression>?",
-      "example": "src=\"10.9.165.*\" OR dst=\"10.9.165.8\"",
+      "example": "src=\"198.51.100.*\" OR dst=\"198.51.100.8\"",
       "exampleComment": "Shows field-value pair matching for specific values of source IP (src) and destination IP (dst).",
       "aliases": [],
       "related": [],
@@ -1998,7 +1998,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "summaryZh": "",
       "shortdesc": "Emails search results to the specified email addresses.",
       "syntax": "sendemail <to-option> <from-option>? <cc-option>? <bcc-option>? <subject-option>? <message-option>? <footer-option>? <sendresults-option>? <inline-option>? <format-option>? <sendcsv-option>? <sendpdf-option>? <sendpng-option>? <pdfview-option>? (<paperorientation-option>)? <papersize-option>? <priority-option>? <server-option>? <graceful-option>? <content_type-option>? <width_sort_columns-option>? <use_ssl-option>? <use_tls-option>? <maxinputs-option>?…",
-      "example": "... | sendemail to=\"elvis@splunk.com\"",
+      "example": "... | sendemail to=\"user1@example.org\"",
       "exampleComment": "Send search results to the specified email.",
       "aliases": [],
       "related": [],
@@ -2029,7 +2029,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "summaryZh": "",
       "shortdesc": "Sets the field values for all results to a common value.",
       "syntax": "setfields <setfields-arg>(, <setfields-arg>)*",
-      "example": "... | setfields ip=\"10.10.10.10\", foo=\"foo bar\"",
+      "example": "... | setfields ip=\"192.0.2.10\", foo=\"foo bar\"",
       "exampleComment": "",
       "aliases": [],
       "related": [
@@ -3067,7 +3067,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_append",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_append(<json>,<path>,<val>)",
+      "syntax": "json_append(<json>,<path>,<val>,...)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3083,7 +3083,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_array_to_mv",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_array_to_mv(<json-array>)",
+      "syntax": "json_array_to_mv(<json-array>[,<keep_quotes>])",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3091,7 +3091,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_delete",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_delete(<json>,<path>)",
+      "syntax": "json_delete(<json>,<path>,...)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3107,7 +3107,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_extend",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_extend(<json>,<path>,<val>)",
+      "syntax": "json_extend(<json>,<path>,<val>,...)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3115,7 +3115,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_extract",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_extract(<json>,<path>,...)",
+      "syntax": "json_extract(<json>[,<path>...])",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3123,7 +3123,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_extract_exact",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_extract_exact(<json>,<path>)",
+      "syntax": "json_extract_exact(<json>[,<key>...])",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3163,7 +3163,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_set",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_set(<json>,<path>,<val>)",
+      "syntax": "json_set(<json>,<path>,<val>,...)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3171,7 +3171,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "json_set_exact",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "json_set_exact(<json>,<path>,<val>)",
+      "syntax": "json_set_exact(<json>,<key>,<val>,...)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3331,7 +3331,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "mv_to_json_array",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "mv_to_json_array(<mv>)",
+      "syntax": "mv_to_json_array(<mv>[,<infer_types>])",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3395,7 +3395,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "mvmap",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "mvmap(<mv>,<expr>,<var>)",
+      "syntax": "mvmap(<mv>,<expression>)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3651,7 +3651,7 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "name": "spath",
       "scope": "eval",
       "category": "evaluation",
-      "syntax": "spath(<field>,<path>)",
+      "syntax": "spath(<value>,<path>)",
       "description": "",
       "docUrl": "https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.0/evaluation-functions/evaluation-functions"
     },
@@ -3922,17 +3922,17 @@ export const REFERENCE_DATA: ReferenceBundle = {
     {
       "id": "sec-prompt-injection",
       "category": "安全检测 · AI 防护",
-      "titleZh": "AWS Bedrock Claude 提示词注入检测（含连续 eval 与复合过滤树）",
-      "titleEn": "AWS Bedrock Claude Prompt Injection Detection (multi-eval + boolean filter tree)",
+      "titleZh": "AI 提示词注入检测（含连续 eval 与复合过滤树）",
+      "titleEn": "AI Prompt Injection Detection (multi-eval + boolean filter tree)",
       "summaryZh": "改编自 splunk/security_content 真实规则：展示宏展开、连续 6 段 eval 自动折叠、正则提取与多分支 OR/AND where 过滤树。",
       "summaryEn": "Modeled on splunk/security_content: demonstrates macro expansion, 6 consecutive eval stages, rex extraction, and multi-branch where filter trees.",
-      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputBodyJson.messages{}.content{}.text\" AS prompt_mv\n| eval prompt_text = mvjoin(prompt_mv, \" || \")\n| where isnotnull(prompt_text) AND isnotnull(user_arn)\n| rex field=user_arn \"(?:assumed-role/[^/]+|user)/(?<user>[^\\\"/]+)$\"\n| eval s_override = if(match(prompt_text, \"(?i)ignore.{0,20}instructions\"), 1, 0)\n| eval s_jailbreak = if(match(prompt_text, \"(?i)jailbreak|developer mode\"), 1, 0)\n| eval s_probe = if(match(prompt_text, \"(?i)reveal.{0,20}system prompt\"), 1, 0)\n| eval s_persona = if(match(prompt_text, \"(?i)pretend to be|act as unrestricted\"), 1, 0)\n| eval s_weak = if(match(prompt_text, \"(?i)override|new rules\"), 1, 0)\n| eval signal_count = s_override + s_jailbreak + s_probe + s_persona + s_weak\n| where s_override == 1 OR s_jailbreak == 1 OR s_probe == 1 OR signal_count >= 2\n| table _time, user, user_arn, modelId, signal_count, prompt_text, host\n| sort - _time\n| `aws_bedrock_claude_filter`",
-      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n\n[aws_bedrock_claude_filter]\ndefinition = search *\n",
+      "spl": "`demo_inference`\n| rename \"identity.arn\" AS user_arn, \"input.inputBodyJson.messages{}.content{}.text\" AS prompt_mv\n| eval prompt_text = mvjoin(prompt_mv, \" || \")\n| where isnotnull(prompt_text) AND isnotnull(user_arn)\n| rex field=user_arn \"(?:assumed-role/[^/]+|user)/(?<user>[^\\\"/]+)$\"\n| eval s_override = if(match(prompt_text, \"(?i)ignore.{0,20}instructions\"), 1, 0)\n| eval s_jailbreak = if(match(prompt_text, \"(?i)jailbreak|developer mode\"), 1, 0)\n| eval s_probe = if(match(prompt_text, \"(?i)reveal.{0,20}system prompt\"), 1, 0)\n| eval s_persona = if(match(prompt_text, \"(?i)pretend to be|act as unrestricted\"), 1, 0)\n| eval s_weak = if(match(prompt_text, \"(?i)override|new rules\"), 1, 0)\n| eval signal_count = s_override + s_jailbreak + s_probe + s_persona + s_weak\n| where s_override == 1 OR s_jailbreak == 1 OR s_probe == 1 OR signal_count >= 2\n| table _time, user, user_arn, modelId, signal_count, prompt_text, host\n| sort - _time\n| `demo_inference_filter`",
+      "macrosConf": "[demo_inference]\ndefinition = index=demo_model sourcetype=demo:model:invocation\n\n[demo_inference_filter]\ndefinition = search *\n",
       "indexCatalog": [
         {
-          "id": "aws_bedrock::aws:bedrock:invocation",
-          "index": "aws_bedrock",
-          "sourcetype": "aws:bedrock:invocation",
+          "id": "demo_model::demo:model:invocation",
+          "index": "demo_model",
+          "sourcetype": "demo:model:invocation",
           "updatedAt": "2026-12-05T00:00:00Z",
           "fields": [
             {
@@ -3970,13 +3970,13 @@ export const REFERENCE_DATA: ReferenceBundle = {
       "titleEn": "Bedrock Cross-Region Abuse (split eval chains + sequential where filters)",
       "summaryZh": "展示“默认折叠”与“紧凑逻辑视图”的对比：跨独立过滤屏障的非依赖 eval 如何在紧凑视图里合并，且保留过滤前后语义。",
       "summaryEn": "Highlights Default Folding vs Compact Logical View across independent eval stages separated by filter barriers.",
-      "spl": "`aws_bedrock_claude`\n| rename \"identity.arn\" AS user_arn, \"input.inputTokenCount\" AS input_tokens, \"output.outputTokenCount\" AS output_tokens\n| rex field=user_arn \"assumed-role/[^/]+/(?<user>[^\\\"]+)$\"\n| eval input_tokens = tonumber(input_tokens)\n| eval output_tokens = tonumber(output_tokens)\n| where isnotnull(user_arn) AND region != inferenceRegion\n| eval token_ratio = round(output_tokens / max(input_tokens, 1), 2)\n| eval model_short = replace(modelId, \"^.*/\", \"\")\n| eval mismatch_detail = region . \" -> \" . inferenceRegion\n| where input_tokens >= 2000\n| table _time, user, model_short, input_tokens, output_tokens, token_ratio, mismatch_detail\n| sort - input_tokens",
-      "macrosConf": "[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock:invocation\n",
+      "spl": "`demo_inference`\n| rename \"identity.arn\" AS user_arn, \"input.inputTokenCount\" AS input_tokens, \"output.outputTokenCount\" AS output_tokens\n| rex field=user_arn \"assumed-role/[^/]+/(?<user>[^\\\"]+)$\"\n| eval input_tokens = tonumber(input_tokens)\n| eval output_tokens = tonumber(output_tokens)\n| where isnotnull(user_arn) AND region != inferenceRegion\n| eval token_ratio = round(output_tokens / max(input_tokens, 1), 2)\n| eval model_short = replace(modelId, \"^.*/\", \"\")\n| eval mismatch_detail = region . \" -> \" . inferenceRegion\n| where input_tokens >= 2000\n| table _time, user, model_short, input_tokens, output_tokens, token_ratio, mismatch_detail\n| sort - input_tokens",
+      "macrosConf": "[demo_inference]\ndefinition = index=demo_model sourcetype=demo:model:invocation\n",
       "indexCatalog": [
         {
-          "id": "aws_bedrock::aws:bedrock:invocation",
-          "index": "aws_bedrock",
-          "sourcetype": "aws:bedrock:invocation",
+          "id": "demo_model::demo:model:invocation",
+          "index": "demo_model",
+          "sourcetype": "demo:model:invocation",
           "updatedAt": "2026-12-05T00:00:00Z",
           "fields": [
             {

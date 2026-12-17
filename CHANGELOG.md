@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.0
+
+- Default to Enterprise 10.4.4 classic SPL. Separate submit errors from editor incompleteness and support fractional percentiles.
+- Share UTF-16 source mapping, scoped grammar, per-assignment field transfer, JSON path identities and configured capacities across analysis and visuals.
+- Keep JSON 1.0 and legacy diagnostics while exposing grouped bilingual evidence, partial results and snapshot-verified safe edits.
+- Retain the older inventory for offline reconciliation. See [the migration contract](docs/specs/core.md).
+
 ## v1.0.0
 
 First complete TypeScript single-core release (`@spl-validator/core`, `@spl-validator/runtime`, `@spl-validator/workbench`, and standalone MV3 extension) with full Splunk Enterprise 10.0.1 parity.

@@ -83,6 +83,8 @@ class SplValidatorClient:
         *,
         strict: bool = False,
         strict_macros: bool = False,
+        live_editing: bool = False,
+        profile: str | None = None,
         advice: str = "all",
         context: dict[str, Any] | None = None,
         macros_paths: list[str] | None = None,
@@ -93,8 +95,11 @@ class SplValidatorClient:
             "spl": spl,
             "strict": strict,
             "strictMacros": strict_macros,
+            "liveEditing": live_editing,
             "advice": advice,
         }
+        if profile is not None:
+            params["profile"] = profile
         if context is not None:
             params["context"] = context
         if macros_paths:

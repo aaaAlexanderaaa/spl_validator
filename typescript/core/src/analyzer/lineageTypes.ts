@@ -16,7 +16,18 @@ export type FieldAction =
   | "dropped"
   | "missing";
 
+export type FieldPresence = "must" | "may" | "absent" | "unknown";
+
 export interface FieldNode {
+  /** Scoped value version; repeated assignments never share a node id. */
+  valueId?: string;
+  scopeId?: string;
+  localStageIndex?: number;
+  assignmentIndex?: number;
+  writeIndex?: number;
+  presence?: FieldPresence;
+  multivalue?: boolean;
+  partialReasons?: string[];
   id: string;
   stageIndex: number;
   field: string;
@@ -38,6 +49,23 @@ export interface LineageEdge {
 }
 
 export interface StageLineage {
+  scopeId?: string;
+  expandedStart?: Position;
+  expandedEnd?: Position;
+  knownIn?: boolean;
+  knownOut?: boolean;
+  presence?: Record<string, FieldPresence>;
+  activeValueIds?: Record<string, string>;
+  readValueIds?: string[];
+  writeValueIds?: string[];
+  branchScopes?: string[];
+  branchReads?: Array<{ scopeId: string; fields: string[] }>;
+  cardinality?: "preserve" | "reduce" | "expand" | "unknown";
+  order?: "preserve" | "sorted" | "unknown";
+  sortKeyIn?: string;
+  sortKeyOut?: string;
+  opaque?: string;
+  partialReasons?: string[];
   stageIndex: number;
   command: string;
   canonicalCommand: string;
@@ -54,6 +82,10 @@ export interface StageLineage {
 }
 
 export interface FieldOriginStep {
+  scopeId?: string;
+  valueId?: string;
+  assignmentIndex?: number;
+  inputValueIds?: string[];
   stageIndex: number;
   command: string;
   action: FieldAction;
@@ -70,6 +102,10 @@ export interface FieldOriginTrace {
 }
 
 export interface LineageDiagnostic {
+  scopeId?: string;
+  expandedStart?: Position;
+  expandedEnd?: Position;
+  droppedByScope?: string;
   code: string;
   field: string;
   stageIndex: number;
@@ -83,6 +119,8 @@ export interface LineageDiagnostic {
 }
 
 export interface FieldLineageGraph {
+  branchStages?: Record<string, StageLineage[]>;
+  partialReasons?: string[];
   stages: StageLineage[];
   nodes: FieldNode[];
   edges: LineageEdge[];

@@ -1,6 +1,52 @@
 {
   "schemaVersion": "2.0",
-  "splunkVersion": "10.0.1",
+  "splunkVersion": "10.4.4",
+  "dialect": "classic",
+  "percentiles": {
+    "prefixes": [
+      "perc",
+      "p",
+      "exactperc",
+      "upperperc"
+    ],
+    "fractional": true,
+    "min": 0,
+    "max": 100
+  },
+  "commandDefaults": [
+    "transaction.maxevents",
+    "append.maxout",
+    "appendcols.maxout",
+    "union.maxout"
+  ],
+  "booleanSettings": [
+    "lookup.indexed_csv_include_underscore_key_field",
+    "search.field_filters",
+    "search_optimization::set_required_fields.foreach",
+    "subsearch.capture_subsearch_telemetry",
+    "subsearch.enable_early_evaluated_subsearch",
+    "inputlookup.inputlookup_cursor",
+    "inputlookup.inputlookup_prefetch"
+  ],
+  "profile10_0": {
+    "makeresults.maxresultrows": null,
+    "default.max_search_string_size": null,
+    "search_optimization::set_required_fields.foreach": null,
+    "subsearch.capture_subsearch_telemetry": null,
+    "subsearch.enable_early_evaluated_subsearch": null,
+    "inputlookup.inputlookup_cursor": null,
+    "inputlookup.inputlookup_prefetch": null,
+    "inputlookup.kv_chunk_size": null,
+    "search.field_filters": 0,
+    "lookup.indexed_csv_include_underscore_key_field": 0
+  },
+  "conflicts": {
+    "subsearch.maxout": {
+      "manual": 10000,
+      "spec": 100,
+      "policy": "Use a supplied instance value before the compatibility reference. Not a syntax error."
+    }
+  },
   "commands": {
     "abstract": {
       "clauses": [],
@@ -159,10 +205,13 @@
     "appendcols": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": "subsearch",
+      "limit_key": "append",
       "name": "appendcols",
       "optional_args": {
-        "override": "bool"
+        "maxout": "int",
+        "maxtime": "int",
+        "override": "bool",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,
@@ -740,6 +789,11 @@
       "name": "foreach",
       "optional_args": {
         "fieldstr": "str",
+        "itemstr": "str",
+        "iterstr": "str",
+        "matchseg1": "str",
+        "matchseg2": "str",
+        "matchseg3": "str",
         "matchstr": "str",
         "mode": "str"
       },
@@ -1002,9 +1056,7 @@
         "type": "str",
         "usetime": "bool"
       },
-      "required_args": [
-        "field_list"
-      ],
+      "required_args": [],
       "semantic_key": "join_excludes",
       "type": "dataset"
     },
@@ -1150,11 +1202,13 @@
     "makeresults": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": null,
+      "limit_key": "makeresults",
       "name": "makeresults",
       "optional_args": {
         "annotate": "bool",
         "count": "int",
+        "data": "str",
+        "format": "str",
         "splunk_server": "str",
         "splunk_server_group": "str"
       },
@@ -1425,11 +1479,14 @@
       "limit_key": null,
       "name": "outputlookup",
       "optional_args": {
+        "allow_updates": "bool",
         "append": "bool",
+        "create_context": "str",
         "create_empty": "bool",
         "createinapp": "bool",
         "key_field": "str",
         "max": "int",
+        "output_format": "str",
         "override_if_empty": "bool"
       },
       "required_args": [
@@ -1769,7 +1826,8 @@
         "index": "str",
         "latest": "str",
         "source": "str",
-        "sourcetype": "str"
+        "sourcetype": "str",
+        "splunk_federated_provider": "str"
       },
       "required_args": [],
       "semantic_key": null,
@@ -2106,6 +2164,9 @@
       "limit_key": null,
       "name": "tojson",
       "optional_args": {
+        "default_type": "str",
+        "fill_null": "bool",
+        "include_internal": "bool",
         "include_nulls": "bool",
         "output_field": "str"
       },
@@ -2146,14 +2207,17 @@
       "optional_args": {
         "connected": "bool",
         "delim": "str",
+        "keepevicted": "bool",
         "keeporphans": "bool",
         "maxevents": "int",
         "maxopenevents": "int",
         "maxopentxn": "int",
         "maxpause": "str",
         "maxspan": "str",
-        "mvlist": "bool",
+        "mvlist": "bool|field_list",
+        "mvraw": "bool",
         "name": "str",
+        "nullstr": "str",
         "unifyends": "bool"
       },
       "required_args": [],
@@ -2213,6 +2277,7 @@
         "allow_old_summaries": "bool",
         "append": "bool",
         "chunk_size": "int",
+        "fillnull_value": "str",
         "include_reduced_buckets": "bool",
         "local": "bool",
         "prestats": "bool",
@@ -2262,7 +2327,8 @@
       "name": "union",
       "optional_args": {
         "maxout": "int",
-        "maxtime": "int"
+        "maxtime": "int",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,
@@ -2553,10 +2619,13 @@
     "appendcols": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": "subsearch",
+      "limit_key": "append",
       "name": "appendcols",
       "optional_args": {
-        "override": "bool"
+        "maxout": "int",
+        "maxtime": "int",
+        "override": "bool",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,
@@ -3049,6 +3118,11 @@
       "name": "foreach",
       "optional_args": {
         "fieldstr": "str",
+        "itemstr": "str",
+        "iterstr": "str",
+        "matchseg1": "str",
+        "matchseg2": "str",
+        "matchseg3": "str",
         "matchstr": "str",
         "mode": "str"
       },
@@ -3311,9 +3385,7 @@
         "type": "str",
         "usetime": "bool"
       },
-      "required_args": [
-        "field_list"
-      ],
+      "required_args": [],
       "semantic_key": "join_excludes",
       "type": "dataset"
     },
@@ -3449,11 +3521,13 @@
     "makeresults": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": null,
+      "limit_key": "makeresults",
       "name": "makeresults",
       "optional_args": {
         "annotate": "bool",
         "count": "int",
+        "data": "str",
+        "format": "str",
         "splunk_server": "str",
         "splunk_server_group": "str"
       },
@@ -3714,11 +3788,14 @@
       "limit_key": null,
       "name": "outputlookup",
       "optional_args": {
+        "allow_updates": "bool",
         "append": "bool",
+        "create_context": "str",
         "create_empty": "bool",
         "createinapp": "bool",
         "key_field": "str",
         "max": "int",
+        "output_format": "str",
         "override_if_empty": "bool"
       },
       "required_args": [
@@ -4024,7 +4101,8 @@
         "index": "str",
         "latest": "str",
         "source": "str",
-        "sourcetype": "str"
+        "sourcetype": "str",
+        "splunk_federated_provider": "str"
       },
       "required_args": [],
       "semantic_key": null,
@@ -4351,6 +4429,9 @@
       "limit_key": null,
       "name": "tojson",
       "optional_args": {
+        "default_type": "str",
+        "fill_null": "bool",
+        "include_internal": "bool",
         "include_nulls": "bool",
         "output_field": "str"
       },
@@ -4391,14 +4472,17 @@
       "optional_args": {
         "connected": "bool",
         "delim": "str",
+        "keepevicted": "bool",
         "keeporphans": "bool",
         "maxevents": "int",
         "maxopenevents": "int",
         "maxopentxn": "int",
         "maxpause": "str",
         "maxspan": "str",
-        "mvlist": "bool",
+        "mvlist": "bool|field_list",
+        "mvraw": "bool",
         "name": "str",
+        "nullstr": "str",
         "unifyends": "bool"
       },
       "required_args": [],
@@ -4458,6 +4542,7 @@
         "allow_old_summaries": "bool",
         "append": "bool",
         "chunk_size": "int",
+        "fillnull_value": "str",
         "include_reduced_buckets": "bool",
         "local": "bool",
         "prestats": "bool",
@@ -4507,7 +4592,8 @@
       "name": "union",
       "optional_args": {
         "maxout": "int",
-        "maxtime": "int"
+        "maxtime": "int",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,
@@ -5044,7 +5130,8 @@
       "max_args": null,
       "min_args": 2,
       "name": "case",
-      "syntax": "case(<cond>,<val>,...,<default>)"
+      "syntax": "case(<cond>,<val>,...,<default>)",
+      "pair_offset": 0
     },
     "ceil": {
       "category": "evaluation",
@@ -5329,10 +5416,11 @@
     "json_append": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_append",
-      "syntax": "json_append(<json>,<path>,<val>)"
+      "syntax": "json_append(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_array": {
       "category": "evaluation",
@@ -5345,18 +5433,18 @@
     "json_array_to_mv": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 1,
+      "max_args": 2,
       "min_args": 1,
       "name": "json_array_to_mv",
-      "syntax": "json_array_to_mv(<json-array>)"
+      "syntax": "json_array_to_mv(<json-array>[,<keep_quotes>])"
     },
     "json_delete": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 2,
+      "max_args": null,
       "min_args": 2,
       "name": "json_delete",
-      "syntax": "json_delete(<json>,<path>)"
+      "syntax": "json_delete(<json>,<path>,...)"
     },
     "json_entries": {
       "category": "evaluation",
@@ -5369,26 +5457,27 @@
     "json_extend": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_extend",
-      "syntax": "json_extend(<json>,<path>,<val>)"
+      "syntax": "json_extend(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_extract": {
       "category": "evaluation",
       "context": "eval",
       "max_args": null,
-      "min_args": 2,
+      "min_args": 1,
       "name": "json_extract",
-      "syntax": "json_extract(<json>,<path>,...)"
+      "syntax": "json_extract(<json>[,<path>...])"
     },
     "json_extract_exact": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 2,
-      "min_args": 2,
+      "max_args": null,
+      "min_args": 1,
       "name": "json_extract_exact",
-      "syntax": "json_extract_exact(<json>,<path>)"
+      "syntax": "json_extract_exact(<json>[,<key>...])"
     },
     "json_has_key": {
       "category": "evaluation",
@@ -5420,23 +5509,26 @@
       "max_args": null,
       "min_args": 0,
       "name": "json_object",
-      "syntax": "json_object(<key>,<val>,...)"
+      "syntax": "json_object(<key>,<val>,...)",
+      "pair_offset": 0
     },
     "json_set": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_set",
-      "syntax": "json_set(<json>,<path>,<val>)"
+      "syntax": "json_set(<json>,<path>,<val>,...)",
+      "pair_offset": 1
     },
     "json_set_exact": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": null,
       "min_args": 3,
       "name": "json_set_exact",
-      "syntax": "json_set_exact(<json>,<path>,<val>)"
+      "syntax": "json_set_exact(<json>,<key>,<val>,...)",
+      "pair_offset": 1
     },
     "json_valid": {
       "category": "evaluation",
@@ -5593,10 +5685,10 @@
     "mv_to_json_array": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 1,
+      "max_args": 2,
       "min_args": 1,
       "name": "mv_to_json_array",
-      "syntax": "mv_to_json_array(<mv>)"
+      "syntax": "mv_to_json_array(<mv>[,<infer_types>])"
     },
     "mvappend": {
       "category": "evaluation",
@@ -5657,10 +5749,10 @@
     "mvmap": {
       "category": "evaluation",
       "context": "eval",
-      "max_args": 3,
+      "max_args": 2,
       "min_args": 2,
       "name": "mvmap",
-      "syntax": "mvmap(<mv>,<expr>,<var>)"
+      "syntax": "mvmap(<mv>,<expression>)"
     },
     "mvrange": {
       "category": "evaluation",
@@ -5914,9 +6006,9 @@
       "category": "evaluation",
       "context": "eval",
       "max_args": 2,
-      "min_args": 1,
+      "min_args": 2,
       "name": "spath",
-      "syntax": "spath(<field>,<path>)"
+      "syntax": "spath(<value>,<path>)"
     },
     "split": {
       "category": "evaluation",
@@ -6124,7 +6216,8 @@
       "max_args": null,
       "min_args": 2,
       "name": "validate",
-      "syntax": "validate(<condition>,<msg>,...)"
+      "syntax": "validate(<condition>,<msg>,...)",
+      "pair_offset": 0
     },
     "values": {
       "category": "statistical",
@@ -6210,9 +6303,29 @@
     "stats.maxvalues": 0,
     "stats.maxvaluesize": 0,
     "transaction.maxevents": 1000,
-    "transaction.maxopentxn": 5000,
     "correlate.maxfields": 1000,
-    "append.maxout": 10000
+    "append.maxout": 50000,
+    "searchresults.maxresultrows": 50000,
+    "search.max_macro_depth": 100,
+    "search.max_subsearch_depth": 8,
+    "transactions.maxopentxn": 5000,
+    "transactions.maxopenevents": 100000,
+    "stats.list_maxsize": 100,
+    "stats.max_stream_window": 10000,
+    "spath.extraction_cutoff": 5000,
+    "makeresults.maxresultrows": 50000,
+    "default.max_search_string_size": 0,
+    "lookup.indexed_csv_include_underscore_key_field": 1,
+    "search.field_filters": 1,
+    "search_optimization::set_required_fields.foreach": 1,
+    "subsearch.capture_subsearch_telemetry": 0,
+    "subsearch.enable_early_evaluated_subsearch": 0,
+    "inputlookup.kv_chunk_size": 50000,
+    "inputlookup.inputlookup_cursor": 0,
+    "inputlookup.inputlookup_prefetch": 0,
+    "appendcols.maxout": 50000,
+    "union.maxout": 50000,
+    "join.subsearch_timeout": 120
   },
   "limitWarnings": {
     "sort": {
@@ -6233,7 +6346,7 @@
     "subsearch": {
       "limit": 10000,
       "config": "[subsearch] maxout",
-      "message": "Subsearches return max 10,000 results by default (SPL Search Reference; see limits.conf [subsearch] maxout on your instance)."
+      "message": "Compatibility reference: 10,000 (Search Manual); limits.conf spec: 100. Supply instance settings to resolve the conflict."
     },
     "join_subsearch": {
       "limit": 50000,
@@ -6242,13 +6355,13 @@
     },
     "transaction": {
       "limit": 1000,
-      "config": "[transaction] maxevents",
+      "config": null,
       "message": "Transaction groups max 1,000 events by default. Use maxevents=N to change."
     },
     "stats_memory": {
       "limit": 200,
       "config": "[default] max_mem_usage_mb",
-      "message": "Stats commands limited to 200MB memory. High cardinality BY fields may exceed this."
+      "message": "Memory estimate per processing batch; stats can spill to disk, while eventstats may stop adding fields."
     },
     "mvexpand": {
       "limit": 500,
@@ -6257,13 +6370,23 @@
     },
     "append": {
       "limit": 50000,
-      "config": "[subsearch] maxout (append command default)",
-      "message": "append subsearch returns max 50,000 rows by default (append-specific maxout; other subsearches use the lower global default)."
+      "config": null,
+      "message": "append and appendcols use a 50,000-row command default, not [subsearch] maxout."
     },
     "correlate": {
       "limit": 1000,
       "config": "[correlate] maxfields",
       "message": "correlate processes max 1,000 fields by default (limits.conf [correlate] maxfields)."
+    },
+    "makeresults": {
+      "limit": 50000,
+      "config": "[makeresults] maxresultrows",
+      "message": "Generated rows may be limited by makeresults.maxresultrows or its searchresults fallback."
+    },
+    "union": {
+      "limit": 50000,
+      "config": null,
+      "message": "Non-streaming union branches are subject to maxout."
     }
   },
   "semanticWarnings": {

@@ -55,7 +55,7 @@ export function macroLookupKey(name: string, arity: number): string {
  * Supports multi-line backslash continuations, `[name(N)]` arity stanzas, `args`, `iseval`, `validation`, and `errormsg`.
  */
 export function parseMacrosConf(content: string, source?: string): Record<string, MacroDefinition> {
-  const result: Record<string, MacroDefinition> = {};
+  const result = new Map<string, MacroDefinition>();
   const lines = content.split(/\r?\n/);
 
   let currentStanza: string | null = null;
@@ -69,11 +69,9 @@ export function parseMacrosConf(content: string, source?: string): Record<string
     const arityMatch = /^(.+?)\((\d+)\)$/.exec(currentStanza.trim());
     const baseName = arityMatch ? arityMatch[1]!.trim() : currentStanza.trim();
     const declaredArity = arityMatch ? parseInt(arityMatch[2]!, 10) : 0;
-    const rawArgs = (currentProps["args"] ?? "")
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const arity = declaredArity || rawArgs.length;
+    // The stanza suffix is authoritative. An unnumbered stanza ignores args;
+    // keep empty parameter slots elsewhere so binding can reject malformed declarations.
+    const rawArgs = declaredArity ? (currentProps["args"] ?? "").split(",").map((s) => s.trim()) : [];
     const isevalRaw = (currentProps["iseval"] ?? "").trim().toLowerCase();
     const iseval = isevalRaw === "true" || isevalRaw === "1" || isevalRaw === "t" || isevalRaw === "yes";
 
@@ -86,7 +84,7 @@ export function parseMacrosConf(content: string, source?: string): Record<string
       ...(currentProps["errormsg"] ? { errormsg: currentProps["errormsg"] } : {}),
       ...(source ? { source } : {}),
     };
-    result[macroLookupKey(baseName, arity)] = def;
+    result.set(macroLookupKey(baseName, declaredArity), def);
   };
 
   for (const rawLine of lines) {
@@ -127,7 +125,7 @@ export function parseMacrosConf(content: string, source?: string): Record<string
   }
 
   commit();
-  return result;
+  return Object.fromEntries(result);
 }
 
 /**
@@ -184,7 +182,7 @@ export function getLookupSchema(context: ProjectContext | undefined, lookupName:
 }
 
 export function mergeProjectContexts(...contexts: Array<ProjectContext | undefined>): ProjectContext {
-  const mergedMacros: Record<string, MacroDefinition> = {};
+  const mergedMacros = new Map<string, MacroDefinition>();
   const mergedLookups: Record<string, LookupSchema> = {};
   const mergedSchema = new Set<string>();
   const customPacks: RegistryPackDef[] = [];
@@ -198,7 +196,7 @@ export function mergeProjectContexts(...contexts: Array<ProjectContext | undefin
     if (ctx.macros) {
       for (const [k, v] of Object.entries(ctx.macros)) {
         const key = k.includes("(") ? k.toLowerCase() : macroLookupKey(v.name || k, v.args.length);
-        mergedMacros[key] = v;
+        mergedMacros.set(key, v);
       }
     }
     if (ctx.lookups) {
@@ -227,7 +225,7 @@ export function mergeProjectContexts(...contexts: Array<ProjectContext | undefin
   }
 
   return {
-    ...(Object.keys(mergedMacros).length ? { macros: mergedMacros } : {}),
+    ...(mergedMacros.size ? { macros: Object.fromEntries(mergedMacros) } : {}),
     ...(Object.keys(mergedLookups).length ? { lookups: mergedLookups } : {}),
     ...(mergedSchema.size ? { schemaFields: [...mergedSchema] } : {}),
     ...(enabledPacks !== undefined ? { enabledPacks } : {}),

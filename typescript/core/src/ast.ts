@@ -1,3 +1,4 @@
+// Role: Public SPL pipeline nodes, expression slots and branch roles.
 import type { Position } from "./tokens.js";
 import type { Expression } from "./parser/expressionTypes.js";
 
@@ -10,7 +11,13 @@ export interface Pipeline {
   commands: Command[];
 }
 
+export type SubsearchRole =
+  | "predicate" | "scalar" | "relation" | "rowAppend" | "colAppend"
+  | "inherit" | "streamBranch" | "unionBranch" | "template";
+
 export interface Subsearch {
+  /** Set by the parser; optional so existing consumer-built ASTs remain valid. */
+  role?: SubsearchRole;
   start: Position;
   end: Position;
   pipeline: Pipeline | null;
@@ -22,12 +29,19 @@ export interface Command {
   name: string;
   args: Argument[];
   options: Record<string, unknown>;
+  /** Half-open source ranges for key=value option slots, in AST coordinates. */
+  optionSpans?: Record<string, Pick<Argument, "start" | "end">>;
   clauses: Record<string, Clause>;
   aggregations: Aggregation[];
   subsearch: Subsearch | null;
+  subsearches?: Subsearch[];
+  predicate?: import("./analyzer/filterTreeTypes.js").FilterNode;
+  renamePairs?: RenamePair[];
 }
 
 export interface Argument {
+  /** Preserve quoting where a field can have the same name as a clause keyword. */
+  quote?: "'" | '"';
   start: Position;
   end: Position;
   value: unknown;
@@ -46,6 +60,8 @@ export interface Aggregation {
   end: Position;
   function: string;
   agg_field: string | null;
+  /** The original argument contained an explicit eval(...) wrapper. */
+  wrappedEval?: boolean;
   args: Expression[];
   alias: string | null;
 }

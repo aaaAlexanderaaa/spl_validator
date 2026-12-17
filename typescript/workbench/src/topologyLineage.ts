@@ -71,30 +71,20 @@ export function buildFieldLineageIndex(result: ValidationResult): FieldLineageIn
   const edges = lineage?.edges ?? [];
 
   const unregisteredByStage = new Map<number, Set<string>>();
-  const stageLineRanges = stages.map((s) => ({
-    idx: s.stageIndex,
-    startLine: s.start.line,
-    endLine: s.end.line,
-  }));
-
-  const findStageForLine = (line: number): number => {
-    const hit = stageLineRanges.find((r) => line >= r.startLine && line <= r.endLine);
-    return hit ? hit.idx : -1;
-  };
-
   for (const issue of [...result.errors, ...result.warnings]) {
     if (issue.code !== "FLD001") continue;
-    const line = issue.expandedStart?.line ?? issue.start.line;
-    const sIdx = findStageForLine(line);
+    if (issue.scopeId && issue.scopeId !== "root") continue;
+    const sIdx = issue.stageIndex ?? stages.findIndex(st =>
+      issue.start.offset >= st.start.offset && issue.start.offset < st.end.offset);
     if (sIdx < 0) continue;
     const set = unregisteredByStage.get(sIdx) ?? new Set<string>();
-    for (const f of extractFld001Fields(issue.message)) set.add(f);
+    for (const f of issue.params?.fields ?? extractFld001Fields(issue.message)) set.add(f);
     unregisteredByStage.set(sIdx, set);
   }
 
   const brokenByStage = new Map<number, Map<string, { droppedByStage?: number; droppedByCommand?: string }>>();
   for (const diag of lineage?.diagnostics ?? []) {
-    if (diag.code !== "LIN001") continue;
+    if (diag.code !== "LIN001" || (diag.scopeId && diag.scopeId !== "root")) continue;
     const map = brokenByStage.get(diag.stageIndex) ?? new Map();
     map.set(diag.field, { droppedByStage: diag.droppedByStage, droppedByCommand: diag.droppedByCommand });
     brokenByStage.set(diag.stageIndex, map);

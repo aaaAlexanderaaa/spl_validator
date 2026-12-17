@@ -1,10 +1,10 @@
 // Role: Types and row-pruning helpers for Splunk boolean filter tree analysis.
-import type { Command } from "../ast.js";
 import type { Position } from "../tokens.js";
 
 export type FilterNodeKind =
   | "and"
   | "or"
+  | "xor"
   | "not"
   | "predicate"
   | "in_list"
@@ -25,6 +25,9 @@ export interface FilterNode {
   excludedEn: string;
   children?: FilterNode[];
   comment?: string;
+  expandedStart?: Position;
+  expandedEnd?: Position;
+  partial?: boolean;
   start?: Position;
   end?: Position;
 }
@@ -36,6 +39,9 @@ export interface FilterStageSummary {
   command: string;
   mode: FilterStageMode;
   comment?: string;
+  expandedStart?: Position;
+  expandedEnd?: Position;
+  partial?: boolean;
   precedenceNoteZh: string;
   precedenceNoteEn: string;
   conditionCount: number;
@@ -49,7 +55,7 @@ export interface FilterStageSummary {
   end: Position;
 }
 
-const INVERT_OP: Record<string, string> = {
+const INVERT_OP: Readonly<Record<string, string>> = Object.freeze({
   "=": "!=",
   "==": "!=",
   "!=": "=",
@@ -58,7 +64,7 @@ const INVERT_OP: Record<string, string> = {
   "<=": ">",
   ">": "<=",
   ">=": "<",
-};
+});
 
 export function makeNegatedPredicate(field: string, op: string, val: string): { zh: string; en: string } {
   const inv = INVERT_OP[op];
@@ -86,103 +92,21 @@ export function makeNegatedPredicate(field: string, op: string, val: string): { 
   };
 }
 
-export function buildRowPrunerStage(stageIndex: number, cmd: Command, slice: string): FilterStageSummary {
-  const cname = cmd.name.toLowerCase() as "regex" | "dedup" | "head" | "tail";
-  const body = slice.replace(new RegExp(`^\\s*${cmd.name}\\b`, "i"), "").trim();
-  const id = `f${stageIndex}-n1`;
-
-  if (cname === "regex") {
-    const isNeg = /!=/.test(body);
-    const root: FilterNode = {
-      id,
-      kind: "predicate",
-      operator: isNeg ? "!=" : "=",
-      value: body,
-      labelZh: isNeg ? `正则排除：${body}` : `正则匹配保留：${body}`,
-      labelEn: isNeg ? `Regex exclude: ${body}` : `Regex match keep: ${body}`,
-      excludedZh: isNeg ? `命中正则 ${body} 的事件会被过滤掉` : `未命中正则 ${body} 的事件会被过滤掉`,
-      excludedEn: isNeg ? `Drops events matching regex ${body}` : `Drops events not matching regex ${body}`,
-      start: cmd.start,
-      end: cmd.end,
-    };
-    return {
-      stageIndex,
-      command: cmd.name,
-      mode: "regex",
-      precedenceNoteZh: "正则过滤命令（直接按正则表达式保留或剔除事件）",
-      precedenceNoteEn: "Regex row filter (retains or drops events matching the pattern)",
-      conditionCount: 1,
-      fieldsReferenced: [],
-      keepSummaryZh: root.labelZh,
-      keepSummaryEn: root.labelEn,
-      dropSummaryZh: root.excludedZh,
-      dropSummaryEn: root.excludedEn,
-      root,
-      start: cmd.start,
-      end: cmd.end,
-    };
+/** Only event fields of the enclosing search count as dependencies. */
+export function predicateFields(root?: FilterNode): string[] {
+  const fields = new Set<string>();
+  const stack = root ? [root] : [];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.kind === "subsearch") continue;
+    const children = node.children ?? [];
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]!);
+    const field = node.field;
+    if (!field || (node.kind !== "predicate" && node.kind !== "in_list")) continue;
+    if (/^(?:(?:_index_)?(?:earliest|latest)|starttime|endtime|timeformat|splunk_federated_provider)$/i.test(field)) continue;
+    fields.add(field);
   }
-
-  if (cname === "dedup") {
-    const fields = cmd.args.map((a) => String(a.value)).filter((v) => !/^\d+$/.test(v));
-    const root: FilterNode = {
-      id,
-      kind: "raw",
-      value: body,
-      labelZh: `按 ${fields.join(", ") || "字段"} 去重，仅保留每组首条`,
-      labelEn: `Deduplicate by ${fields.join(", ") || "fields"}, keeping first per group`,
-      excludedZh: `同一 ${fields.join(", ") || "分组"} 后续重复事件会被直接丢弃`,
-      excludedEn: `Drops subsequent duplicate events for the same ${fields.join(", ") || "group"}`,
-      start: cmd.start,
-      end: cmd.end,
-    };
-    return {
-      stageIndex,
-      command: cmd.name,
-      mode: "dedup",
-      precedenceNoteZh: "去重裁剪阶段（建议先 sort 确定保留顺序）",
-      precedenceNoteEn: "Deduplication pruning stage",
-      conditionCount: 1,
-      fieldsReferenced: fields,
-      keepSummaryZh: root.labelZh,
-      keepSummaryEn: root.labelEn,
-      dropSummaryZh: root.excludedZh,
-      dropSummaryEn: root.excludedEn,
-      root,
-      start: cmd.start,
-      end: cmd.end,
-    };
-  }
-
-  const count = String(cmd.options["limit"] ?? cmd.args[0]?.value ?? "10");
-  const isHead = cname === "head";
-  const root: FilterNode = {
-    id,
-    kind: "raw",
-    value: count,
-    labelZh: isHead ? `仅保留前 ${count} 条事件` : `仅保留最后 ${count} 条事件`,
-    labelEn: isHead ? `Keep first ${count} events` : `Keep last ${count} events`,
-    excludedZh: isHead ? `第 ${count} 条之后的所有事件会被截断` : `倒数 ${count} 条之前的事件会被截断`,
-    excludedEn: isHead ? `Truncates all events after the first ${count}` : `Truncates all events before the last ${count}`,
-    start: cmd.start,
-    end: cmd.end,
-  };
-  return {
-    stageIndex,
-    command: cmd.name,
-    mode: cname,
-    precedenceNoteZh: "行数截断阶段",
-    precedenceNoteEn: "Row count truncation stage",
-    conditionCount: 1,
-    fieldsReferenced: [],
-    keepSummaryZh: root.labelZh,
-    keepSummaryEn: root.labelEn,
-    dropSummaryZh: root.excludedZh,
-    dropSummaryEn: root.excludedEn,
-    root,
-    start: cmd.start,
-    end: cmd.end,
-  };
+  return [...fields];
 }
 
 export function buildFuncFilterNode(
@@ -340,19 +264,6 @@ export function countFilterLeaves(node: FilterNode): number {
   return node.children?.length ? node.children.reduce((acc, ch) => acc + countFilterLeaves(ch), 0) : 1;
 }
 
-export function formatTokenSequence(parts: string[]): string {
-  return parts
-    .join(" ")
-    .replace(/\s+\(/g, "(")
-    .replace(/\(\s+/g, "(")
-    .replace(/\s+\)/g, ")")
-    .replace(/\s+,/g, ",")
-    .replace(/\s+\./g, ".")
-    .replace(/\.\s+/g, ".")
-    .replace(/(\d)\s*\/\s*(\d)/g, "$1/$2")
-    .trim();
-}
-
 export function makePredicateNode(
   id: string,
   field: string,
@@ -473,6 +384,8 @@ export function remapFilterNodeOffsets(
   node: FilterNode,
   remap: (offset: number, isEnd: boolean) => Position,
 ): void {
+  node.expandedStart = node.start;
+  node.expandedEnd = node.end;
   if (node.start) node.start = remap(node.start.offset, false);
   if (node.end) node.end = remap(node.end.offset, true);
   if (node.children) {

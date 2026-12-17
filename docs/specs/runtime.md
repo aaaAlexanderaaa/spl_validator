@@ -24,3 +24,7 @@ Node.js >= 22 LTS CLI, save-time hook runner, `macros.conf` reverse-impact valid
 
 1. All SPL parsing, macro expansion, validation, lineage, and AutoFix logic lives in `@spl-validator/core`; runtime owns only filesystem loading (`ProjectContext` adapters) and I/O formatting.
 2. `spl-validator.cjs` runs standalone on Node >= 22 LTS with zero external `node_modules` at runtime.
+
+## Classic 1.2.0 compatibility
+
+The CLI validates in submission mode. The worker's `validate` method accepts optional `liveEditing: true` and `profile: "10.0" | "10.4.4"`; the Python wrapper names these keyword arguments `live_editing` and `profile`. Absent options mean submission mode and 10.4.4 classic. The worker returns JSON schema 1.0 with additive group, profile and source identity fields. Reject `incomplete` before submission. One-click CLI and worker AutoFix paths default to verified edits only.

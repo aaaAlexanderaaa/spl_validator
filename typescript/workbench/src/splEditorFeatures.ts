@@ -68,7 +68,7 @@ export function pushLintDiagnostics(view: EditorView, provider: EditorIntelProvi
   for (const g of groups) {
     const r = g.root;
     const [from, to] = clampSpan(r.start.offset, r.end.offset, r.severity !== "error");
-    const matchingFix = fixes.find((f) => f.startOffset <= to && f.endOffset >= from);
+    const matching = fixes.filter(f => f.safe && g.fixIds?.includes(f.id));
     const bodyText =
       `[${r.categoryLabel}] ${r.title}\n${r.problem}` +
       (r.suggestion ? `\n${isZh ? "建议：" : "Suggestion: "}${r.suggestion}` : "") +
@@ -89,43 +89,19 @@ export function pushLintDiagnostics(view: EditorView, provider: EditorIntelProvi
           (g.derivedCount > 0 && g.rootCauseReason ? `<div class="cm-spl-lint-meta">${escHtml(g.rootCauseReason)}</div>` : "");
         return wrap;
       },
-      ...(matchingFix
+      ...(matching.length
         ? {
             actions: [
               {
                 name: isZh ? "一键修复" : "Apply Fix",
                 apply(v) {
-                  const out = applyFixes(v.state.doc.toString(), [matchingFix]);
+                  const out = applyFixes(v.state.doc.toString(), matching, { onlySafe: true });
                   provider.onApplyFixedSpl(out.fixedSpl);
                 },
               },
             ],
           }
         : {}),
-    });
-  }
-
-  // Add performance / efficiency optimizations as calm blue info underlines on the stage command token
-  for (const opt of result.optimizations ?? []) {
-    const [from, to] = clampSpan(opt.start.offset, opt.end.offset, true);
-    const title = isZh ? opt.titleZh : opt.titleEn;
-    const prob = isZh ? opt.problemZh : opt.problemEn;
-    const sug = isZh ? opt.suggestionZh : opt.suggestionEn;
-    const tag = isZh ? (opt.impact === "high" ? "高收益优化" : "性能建议") : "Performance";
-    diags.push({
-      from,
-      to,
-      severity: "info",
-      message: `[${tag}] ${title}\n${prob}\n${sug}`,
-      renderMessage: () => {
-        const wrap = document.createElement("div");
-        wrap.className = "cm-spl-lint-card";
-        wrap.innerHTML =
-          `<div class="cm-spl-lint-head"><span class="wb-cat-pill wb-cat-pill--perf" data-impact="${opt.impact}">${escHtml(tag)}</span><strong>${escHtml(title)}</strong></div>` +
-          `<div class="cm-spl-lint-body">${escHtml(prob)}</div>` +
-          `<div class="cm-spl-lint-sug"><strong>${isZh ? "优化做法：" : "Action: "}</strong>${escHtml(sug)}</div>`;
-        return wrap;
-      },
     });
   }
 
@@ -143,7 +119,7 @@ export function splHoverExtension(provider: EditorIntelProvider): Extension {
 
     // 1. Check if hovering a backtick macro expansion span
     const macRec = result.macroExpansion?.expansions.find(
-      (e) => e.depth === 0 && pos >= e.origStart && pos <= e.origEnd,
+      (e) => e.depth === 0 && pos >= e.origStart && pos < e.origEnd,
     );
     if (macRec) {
       return {
@@ -225,7 +201,7 @@ export function splHoverExtension(provider: EditorIntelProvider): Extension {
           const dom = document.createElement("div");
           dom.className = "cm-spl-hover";
           dom.innerHTML =
-            `<div class="cm-spl-hover-head"><code>${escHtml(refFn?.syntax ?? fnDef?.syntax ?? `${word}(...)`)}</code><span class="wb-cat-pill">${escHtml(fnDef?.context ?? refFn?.scope ?? "eval")}</span>` +
+            `<div class="cm-spl-hover-head"><code>${escHtml(fnDef?.syntax ?? refFn?.syntax ?? `${word}(...)`)}</code><span class="wb-cat-pill">${escHtml(fnDef?.context ?? refFn?.scope ?? "eval")}</span>` +
             (refFn?.docUrl ? `<a class="cm-spl-hover-link" href="${escHtml(refFn.docUrl)}" target="_blank" rel="noopener noreferrer">${isZh ? "函数手册 ↗" : "Docs ↗"}</a>` : "") +
             `</div>`;
           return { dom };
@@ -259,7 +235,7 @@ export function splHoverExtension(provider: EditorIntelProvider): Extension {
 }
 
 /**
- * Context-aware SPL autocomplete offering official 10.0 commands, functions, loaded Index fields, and macros.
+ * Context-aware SPL autocomplete offering classic registry commands, functions, loaded Index fields, and macros.
  */
 export function splAutocompleteExtension(provider: EditorIntelProvider): Extension {
   return autocompletion({
@@ -302,6 +278,15 @@ export function splAutocompleteExtension(provider: EditorIntelProvider): Extensi
           return { from, options };
         }
 
+        // Read the parsed stage instead of splitting the line on pipes inside literals.
+        const stage = provider.getResult().lineage?.stages.slice().reverse().find(st => st.start.offset <= from);
+        const signature = stage && DEFAULT_REGISTRY.getCommand(stage.canonicalCommand);
+        if (signature) {
+          for (const [key, kind] of Object.entries(signature.optional_args)) {
+            options.push({ label: key + "=", type: "property", detail: signature.name + " · " + kind });
+          }
+        }
+
         // Fields from loaded Index Catalog + pipeline lineage
         const fieldSet = new Set<string>();
         for (const rec of provider.getIndexCatalog()) {
@@ -312,16 +297,9 @@ export function splAutocompleteExtension(provider: EditorIntelProvider): Extensi
           options.push({ label: f, type: "property", detail: "field" });
         }
 
-        // Functions from registry
-        const refFns = refLookup?.listFunctions();
-        if (refFns?.length) {
-          for (const fn of refFns) {
-            options.push({ label: `${fn.name}()`, apply: `${fn.name}(`, type: "function", detail: fn.syntax });
-          }
-        } else {
-          for (const fn of Object.values(DEFAULT_REGISTRY.functions)) {
-            options.push({ label: `${fn.name}()`, apply: `${fn.name}(`, type: "function", detail: fn.syntax });
-          }
+        // The active signature is authoritative; reference pages describe an older snapshot.
+        for (const fn of Object.values(DEFAULT_REGISTRY.functions)) {
+          options.push({ label: `${fn.name}()`, apply: `${fn.name}(`, type: "function", detail: fn.syntax });
         }
 
         return options.length ? { from, options } : null;

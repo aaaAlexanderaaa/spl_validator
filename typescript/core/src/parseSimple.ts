@@ -1,13 +1,75 @@
-// Role: Orchestrate SPL pipeline tokenization segments into a structured Pipeline AST with subsearch support.
-import type { Aggregation, Argument, Clause, Command, Pipeline, Subsearch } from "./ast.js";
-import { type Token, TokenType, pos } from "./tokens.js";
-import { addError } from "./models/result.js";
-import type { ValidationResult } from "./models/result.js";
-import { DEFAULT_REGISTRY } from "./registry.js";
-import type { Registry } from "./registry.js";
-import { isCommandKeyword } from "./parseSimple/helpers.js";
-import { parseLeadingCommand } from "./parseSimple/leadingCommand.js";
+// Role: Split classic SPL into stages, schedule nested pipelines and bind predicates in postorder.
+import type { Command, Pipeline } from "./ast.js";
+import { type Token, TokenType as T, pos } from "./tokens.js";
+import { addError, type ValidationResult } from "./models/result.js";
+import { DEFAULT_REGISTRY, type Registry } from "./registry.js";
+import { extractSubsearches } from "./parseSimple/helpers.js";
+import { parseLeadingCommand, type SubPipelineParser } from "./parseSimple/leadingCommand.js";
 import { parsePipedCommandBody } from "./parseSimple/commandHandlers.js";
+import { attachSearchPredicate } from "./validateSearch.js";
+
+function pipedCommand(
+  tokens: Token[], result: ValidationResult, registry: Registry, parseChild: SubPipelineParser,
+): Command {
+  const first = tokens[0]!;
+  const last = tokens.at(-1)!;
+  const macro = first.type === T.MACRO;
+  const name = macro ? "macro" : first.value;
+  const canonical = registry.canonicalCommandName(name);
+  const preserve = registry.evalExpressionCommands.has(canonical) ||
+    registry.statsAggregationCommands.has(canonical);
+  const [branches, body] = extractSubsearches(
+    tokens.slice(1), result, (t, r) => parseChild(t, r, registry), preserve, canonical,
+  );
+  const parsed = macro || canonical === "search"
+    ? { args: macro ? [{ value: first.value, start: first.start, end: first.end }] : [],
+        options: {}, clauses: {}, aggregations: [] }
+    : parsePipedCommandBody(name, body, first, last, result, registry);
+  return {
+    name, start: first.start, end: last.end, ...parsed, subsearch: branches[0] ?? null,
+    ...(branches.length > 1 ? { subsearches: branches } : {}),
+  };
+}
+
+function readFrame(
+  tokens: Token[], pipeline: Pipeline, result: ValidationResult, registry: Registry,
+  parseChild: SubPipelineParser, predicates: Array<[Command, Token[]]>,
+): void {
+  const { commands } = pipeline;
+  let i = 0;
+  while (i < tokens.length && tokens[i]!.type !== T.EOF) {
+    const pipe = tokens[i]!.type === T.PIPE ? tokens[i++] : undefined;
+    const first = tokens[i];
+    if (pipe && (!first || ![T.IDENTIFIER, T.WHERE, T.MACRO].some(type => type === first.type))) {
+      // Do not consume a second pipe: it can already be the next valid boundary.
+      const location = !first || first.type === T.EOF ? pipe : first;
+      addError(result, "SPL006", "Expected command name after pipe, got " + (first?.type ?? T.EOF),
+        location.start, location.end, undefined, { reasonId: "command.missing" });
+      while (i < tokens.length && tokens[i]!.type !== T.PIPE && tokens[i]!.type !== T.EOF) i++;
+      continue;
+    }
+    let depth = 0;
+    const start = i;
+    while (i < tokens.length && tokens[i]!.type !== T.EOF) {
+      const t = tokens[i]!.type;
+      if (t === T.PIPE && !depth) break;
+      if (t === T.LBRACKET) depth++;
+      if (t === T.RBRACKET && depth) depth--;
+      i++;
+    }
+    const segment = tokens.slice(start, i);
+    const cmd = pipe ? pipedCommand(segment, result, registry, parseChild)
+      : parseLeadingCommand(segment, result, registry, parseChild);
+    if (cmd) {
+      commands.push(cmd);
+      predicates.push([cmd, segment]);
+    }
+  }
+  if (commands.length) {
+    pipeline.start = commands[0]!.start;
+    pipeline.end = commands.at(-1)!.end;
+  }
+}
 
 export function parseSimple(
   tokens: Token[],
@@ -15,162 +77,35 @@ export function parseSimple(
   registry: Registry = DEFAULT_REGISTRY,
 ): Pipeline | null {
   if (!tokens.length) return null;
-
-  const commands: Command[] = [];
-  let i = 0;
-
-  if (tokens[0]!.type !== TokenType.PIPE) {
-    const cmdTokens: Token[] = [];
-    let bracketDepth = 0;
-    while (i < tokens.length && tokens[i]!.type !== TokenType.EOF) {
-      if (tokens[i]!.type === TokenType.PIPE && bracketDepth === 0) break;
-      if (tokens[i]!.type === TokenType.LBRACKET) bracketDepth += 1;
-      else if (tokens[i]!.type === TokenType.RBRACKET && bracketDepth > 0) bracketDepth -= 1;
-      cmdTokens.push(tokens[i]!);
-      i += 1;
-    }
-
-    const leading = parseLeadingCommand(cmdTokens, result, registry, parseSimple);
-    if (leading) commands.push(leading);
-  }
-
-  while (i < tokens.length) {
-    const token = tokens[i]!;
-    if (token.type === TokenType.EOF) break;
-
-    if (token.type !== TokenType.PIPE) {
-      i += 1;
-      continue;
-    }
-
-    i += 1;
-    if (
-      i < tokens.length &&
-      (tokens[i]!.type === TokenType.IDENTIFIER ||
-        isCommandKeyword(tokens[i]!.type) ||
-        tokens[i]!.type === TokenType.MACRO)
-    ) {
-      const cmdStart = tokens[i]!;
-      let cmdName = cmdStart.value;
-      const cmdTokens: Token[] = [];
-      let j = i;
-      let bracketDepth = 0;
-      while (j < tokens.length && tokens[j]!.type !== TokenType.EOF) {
-        if (tokens[j]!.type === TokenType.PIPE && bracketDepth === 0) break;
-        if (tokens[j]!.type === TokenType.LBRACKET) bracketDepth += 1;
-        else if (tokens[j]!.type === TokenType.RBRACKET && bracketDepth > 0) bracketDepth -= 1;
-        cmdTokens.push(tokens[j]!);
-        j += 1;
-      }
-      const cmdEnd = j > i ? tokens[j - 1]! : cmdStart;
-      i = j;
-
-      const [subsearch, argTokens] = extractBracketSubsearch(cmdTokens.slice(1), result, registry);
-      let options: Record<string, unknown> = {};
-      let clauses: Record<string, Clause> = {};
-      let args: Argument[] = [];
-      let aggregations: Aggregation[] = [];
-
-      if (cmdStart.type === TokenType.MACRO) {
-        args.push({ start: cmdStart.start, end: cmdStart.end, value: cmdStart.value });
-        cmdName = "macro";
-      } else if (cmdTokens.length > 1) {
-        const parsed = parsePipedCommandBody(cmdName, argTokens, cmdStart, cmdEnd, result, registry);
-        options = parsed.options;
-        clauses = parsed.clauses;
-        args = parsed.args;
-        aggregations = parsed.aggregations;
-      }
-
-      commands.push({
-        name: cmdName,
-        start: cmdStart.start,
-        end: cmdEnd.end,
-        options,
-        clauses,
-        args,
-        aggregations,
-        subsearch,
-      });
-    } else if (i < tokens.length && tokens[i]!.type !== TokenType.EOF) {
-      addError(
-        result,
-        "SPL006",
-        `Expected command name after pipe, got ${tokens[i]!.type}`,
-        tokens[i]!.start,
-        tokens[i]!.end,
-      );
-      i += 1;
-    }
-  }
-
-  if (!commands.length) {
-    addError(result, "SPL005", "Empty pipeline - no commands found", pos(1, 1, 0), pos(1, 1, 0));
+  if (tokens[0]!.type === T.PIPE && (!tokens[1] || tokens[1].type === T.EOF)) {
+    addError(result, "SPL005", "Empty pipeline - no commands found", tokens[0]!.start, tokens[0]!.end,
+      undefined, { reasonId: "source.empty" });
     return null;
   }
-
-  return {
-    commands,
-    start: commands[0]!.start,
-    end: commands[commands.length - 1]!.end,
+  // A branch never depends on the parser's JavaScript call stack. Its own
+  // tokens and original coordinates travel with the pending pipeline.
+  const frames: Array<[Token[], Pipeline]> = [];
+  const predicates: Array<[Command, Token[]]> = [];
+  const enqueue = (input: Token[]): Pipeline => {
+    const start = input[0]?.start ?? pos(1, 1, 0);
+    const pipeline: Pipeline = { start, end: input.at(-1)?.end ?? start, commands: [] };
+    frames.push([input, pipeline]);
+    return pipeline;
   };
-}
-
-function extractBracketSubsearch(
-  argTokens: Token[],
-  result: ValidationResult,
-  registry: Registry,
-): [Subsearch | null, Token[]] {
-  let bracketStart: number | null = null;
-  let bracketEnd: number | null = null;
-
-  for (let idx = 0; idx < argTokens.length; idx++) {
-    if (argTokens[idx]!.type === TokenType.LBRACKET) {
-      bracketStart = idx;
-      let depth = 1;
-      for (let jdx = idx + 1; jdx < argTokens.length; jdx++) {
-        if (argTokens[jdx]!.type === TokenType.LBRACKET) depth += 1;
-        else if (argTokens[jdx]!.type === TokenType.RBRACKET) {
-          depth -= 1;
-          if (depth === 0) {
-            bracketEnd = jdx;
-            break;
-          }
-        }
-      }
-      break;
-    }
+  const root = enqueue(tokens);
+  while (frames.length) {
+    const [input, pipeline] = frames.pop()!;
+    readFrame(input, pipeline, result, registry, enqueue, predicates);
   }
-
-  if (bracketStart !== null && bracketEnd === null) {
-    const startTok = argTokens[bracketStart]!;
-    addError(
-      result,
-      "SPL011",
-      "Unclosed subsearch bracket '['",
-      startTok.start,
-      startTok.end,
-      "Add a closing ']' for the subsearch",
-    );
-    return [null, argTokens];
+  // Attach children before parents (an IN list can inspect a child's return shape).
+  for (let i = predicates.length - 1; i >= 0; i--) {
+    const [cmd, segment] = predicates[i]!;
+    attachSearchPredicate(cmd, segment, result, registry);
   }
-
-  if (bracketStart !== null && bracketEnd !== null) {
-    const inner = argTokens.slice(bracketStart + 1, bracketEnd);
-    const lbr = argTokens[bracketStart]!;
-    const rbr = argTokens[bracketEnd]!;
-    let innerPipeline: Pipeline | null = null;
-    if (inner.length) {
-      const eofPos = inner[inner.length - 1]!.end;
-      innerPipeline = parseSimple(
-        [...inner, { type: TokenType.EOF, value: "", start: eofPos, end: eofPos }],
-        result,
-        registry,
-      );
-    }
-    const remaining = argTokens.slice(0, bracketStart).concat(argTokens.slice(bracketEnd + 1));
-    return [{ start: lbr.start, end: rbr.end, pipeline: innerPipeline }, remaining];
+  if (root.commands.length) return root;
+  if (tokens[0]!.type === T.EOF) {
+    addError(result, "SPL005", "Empty pipeline - no commands found", root.start, root.end,
+      undefined, { reasonId: "source.empty" });
   }
-
-  return [null, argTokens];
+  return null;
 }

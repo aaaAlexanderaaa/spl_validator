@@ -1,5 +1,5 @@
 // Role: Editor-First SPL Studio controller unifying CodeMirror 6 editing, inline lint/hover/macros, companion lineage/filter canvas, and slide-over drawers.
-import { applyFixes, validate, parseMacrosConf, mergeProjectContexts, remapExpandedOffset } from "@spl-validator/core";
+import { applyFixes, validate, parseMacrosConf, mergeProjectContexts } from "@spl-validator/core";
 import type { Locale, Position, ProjectContext, ValidationResult } from "@spl-validator/core";
 import { renderFilterTreePanel } from "./filterTreeView.js";
 import { renderDiagnosticsPanel } from "./diagnosticsView.js";
@@ -45,6 +45,7 @@ export interface SplWorkbenchOptions {
   initialTab?: WorkbenchTab;
   locale?: Locale;
   strict?: boolean;
+  liveEditing?: boolean;
   context?: ProjectContext;
   rawMacrosConf?: string;
   title?: string;
@@ -63,6 +64,7 @@ export class SplWorkbench {
   private mode: WorkbenchMode;
   private locale: Locale;
   private strict: boolean;
+  private readonly liveEditing: boolean;
   private baseContext: ProjectContext;
   private rawMacrosConf: string;
   private persisted: PersistedWorkbenchState;
@@ -106,6 +108,7 @@ export class SplWorkbench {
     this.mode = options?.mode ?? "workbench";
     this.locale = options?.locale ?? "zh-CN";
     this.strict = options?.strict ?? true;
+    this.liveEditing = options?.liveEditing ?? false;
     this.rawMacrosConf = options?.rawMacrosConf ?? "";
     this.baseContext = options?.context ?? (this.rawMacrosConf ? { macros: parseMacrosConf(this.rawMacrosConf) } : {});
     this.persistKey =
@@ -153,7 +156,7 @@ export class SplWorkbench {
   }
 
   private runValidate(): ValidationResult {
-    return validate(this.spl, { strict: this.strict, context: this.buildEffectiveContext() });
+    return validate(this.spl, { strict: this.strict, liveEditing: this.liveEditing, context: this.buildEffectiveContext() });
   }
 
   setSpl(spl: string): void {
@@ -291,7 +294,7 @@ export class SplWorkbench {
         onZoomFactor: (factor) => { this.zoomLevel = Math.max(0.75, Math.min(1.4, this.zoomLevel * factor)); this.applyTransform(); },
         onFit: () => this.fit(),
         onExportSvg: () => downloadSvgFile(this.exportSvg()),
-        onApplyAllFixes: () => { const fixes = this.lastResult.fixes ?? []; if (fixes.length) this.setSpl(applyFixes(this.spl, fixes).fixedSpl); },
+        onApplyAllFixes: () => { const fixes = this.lastResult.fixes ?? []; if (fixes.length) this.setSpl(applyFixes(this.spl, fixes, { onlySafe: true }).fixedSpl); },
         onEscape: () => this.handleEscape(),
       },
     );
@@ -327,7 +330,7 @@ export class SplWorkbench {
     if (!rows?.length) return;
     const hit = rows.find((r) => lineNum === r.origLine) ??
       rows.find((r) => {
-        const cmd = this.lastResult.ast?.commands[r.primaryStageIndex];
+        const cmd = this.lastResult.lineage?.stages[r.primaryStageIndex];
         return cmd && lineNum >= cmd.start.line && lineNum <= cmd.end.line;
       });
     const idx = hit ? hit.primaryStageIndex : -1;
@@ -350,7 +353,7 @@ export class SplWorkbench {
     const btn = this.root.querySelector<HTMLButtonElement>('[data-action="toggle-tray"]');
     const qf = this.root.querySelector<HTMLButtonElement>('[data-action="quick-fix"]');
     if (tray) tray.hidden = !this.ui.showTray;
-    if (qf) qf.hidden = this.ui.showTray || !(this.lastResult.fixes?.length ?? 0);
+    if (qf) qf.hidden = this.ui.showTray || !this.lastResult.fixes?.some(f => f.safe);
     if (btn) btn.textContent = this.locale === "zh-CN" ? (this.ui.showTray ? "收起问题 ▾" : "问题面板 ▴") : this.ui.showTray ? "Hide ▾" : "Problems ▴";
   }
 
@@ -407,13 +410,8 @@ export class SplWorkbench {
         this.ui.highlightedStage = idx;
         this.ui.showTray = true;
         this.syncTrayVisibility();
-        const cmd = this.lastResult.ast?.commands[idx];
-        if (cmd) {
-          const exp = this.lastResult.macroExpansion;
-          const s = exp?.didExpand ? remapExpandedOffset(exp.spanMap, exp.originalSpl, cmd.start.offset, false).offset : cmd.start.offset;
-          const e = exp?.didExpand ? remapExpandedOffset(exp.spanMap, exp.originalSpl, cmd.end.offset, true).offset : cmd.end.offset;
-          this.editor?.selectSpan(s, e);
-        }
+        const stage = this.lastResult.lineage?.stages[idx];
+        if (stage) this.editor?.selectSpan(stage.start.offset, stage.end.offset);
         this.canvasHandle?.updateHighlightStage(idx);
       },
       onOpenFilterStage: (idx) => {

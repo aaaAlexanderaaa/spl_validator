@@ -10,6 +10,8 @@ export { buildTopologyGraph } from "./topologyModel.js";
 export type { TopologyGraph, TopologyRow, TopologyBuildOptions } from "./topologyTypes.js";
 export { renderVerticalTopologySvg } from "./topologySvgExport.js";
 export { buildDisplayFilterTree, buildUnifiedFilterOverview, evaluateFilterTree, formatDisplayFormula } from "./filterTreeLogic.js";
+export { formatJsonSchemaPreview, buildJsonSchemaTree } from "./jsonSchemaPreview.js";
+export type { JsonSchemaFormatOptions, JsonSchemaTreeEntry, JsonSchemaTreeView } from "./jsonSchemaPreview.js";
 export { WORKBENCH_CSS } from "./styles.js";
 export { WORKBENCH_EXTRA_CSS } from "./stylesExtra.js";
 export { WORKBENCH_TOPOLOGY_CSS } from "./stylesTopology.js";

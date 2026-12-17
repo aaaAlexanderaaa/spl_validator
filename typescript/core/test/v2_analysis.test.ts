@@ -99,7 +99,7 @@ describe("Deep performance & efficiency optimizer", () => {
     assert.ok(ids.has("OPT_TABLE_WILDCARD"));
 
     const joinOpt = heavy.optimizations?.find((o) => o.id === "OPT_JOIN_ALTERNATIVE");
-    assert.match(joinOpt!.problemZh, /75,000/);
+    assert.match(joinOpt!.problemZh, /50,000/); // Even with a 75k join cap, searchresults still limits it.
 
     const tstatsCand = validate("index=web sourcetype=access_combined | stats count by host");
     assert.ok((tstatsCand.optimizations ?? []).some((o) => o.id === "OPT_TSTATS_OPPORTUNITY"));
@@ -142,7 +142,7 @@ describe("Plain-language Chinese diagnostics & root-cause grouping", () => {
 describe("Macro-aware AutoFix & accurate lookup/tstats/sequential-eval lineage", () => {
   it("generates safe eval-merge AutoFixes outside expanded macros and validates merged sequential eval cleanly", () => {
     const spl = [
-      "`aws_bedrock_claude`",
+      "`demo_events`",
       "| eval a = 1",
       "| eval b = 2",
       "| eval total = a + b",
@@ -150,14 +150,14 @@ describe("Macro-aware AutoFix & accurate lookup/tstats/sequential-eval lineage",
     ].join("\n");
     const ctx = {
       macros: {
-        aws_bedrock_claude: { name: "aws_bedrock_claude", args: [], definition: "index=aws_bedrock sourcetype=aws:bedrock:invocation" },
+        demo_events: { name: "demo_events", args: [], definition: "index=demo sourcetype=demo:events" },
       },
-      schemaFields: new Set(["host", "source", "sourcetype"]),
+      schemaFields: ["host", "source", "sourcetype"],
     };
     const r1 = validate(spl, { strict: true, context: ctx });
     assert.ok((r1.fixes?.length ?? 0) === 2, `expected 2 eval-merge fixes, got ${r1.fixes?.length}`);
     const fixed = applyFixes(spl, r1.fixes!).fixedSpl;
-    assert.match(fixed, /`aws_bedrock_claude`/);
+    assert.match(fixed, /`demo_events`/);
     assert.match(fixed, /eval a = 1, b = 2, total = a \+ b/);
     const r2 = validate(fixed, { strict: true, context: ctx });
     assert.equal(r2.is_valid, true, `expected fixed query valid, errors: ${JSON.stringify(r2.errors)}`);
@@ -198,7 +198,19 @@ describe("Macro-aware AutoFix & accurate lookup/tstats/sequential-eval lineage",
 
     const res = validate(spl);
     assert.equal(res.is_valid, true, `unexpected errors: ${JSON.stringify(res.errors)}`);
+    assert.equal(
+      res.warnings.some((w) => w.code === "SPL052"),
+      false,
+      "valid Splunk inline ```comments``` must not trigger SPL052",
+    );
     assert.equal(res.filterStages?.length, 2);
+
+    const leadingCommentGen = validate("```note before pipe```\n| tstats count WHERE index=main BY host");
+    assert.equal(
+      leadingCommentGen.warnings.some((w) => w.code === "SPL052"),
+      true,
+      "```comment``` placed before a leading generating command must trigger SPL052",
+    );
 
     const s0 = res.filterStages![0]!;
     const children0 = s0.root.children ?? [];

@@ -152,7 +152,9 @@ export function renderFilterTreePanel(
       const innerKind = inner?.kind;
       const innerItems = inner?.children ?? (inner ? [inner] : []);
       const opTitle =
-        innerKind === "and"
+        innerKind === "xor"
+          ? (isZh ? "排除 (NOT XOR) · 两项真假不同时剔除" : "NOT XOR · Exclude when the two conditions differ")
+          : innerKind === "and"
           ? (isZh ? "排除 (NOT AND) · 以下全部成立则剔除" : "Exclude (NOT AND) · Drop when all match")
           : innerKind === "or"
             ? (isZh ? "排除 (NOT OR) · 命中以下任一项则剔除" : "Exclude (NOT OR) · Drop if any matches")
@@ -179,7 +181,9 @@ export function renderFilterTreePanel(
 
     const isAnd = node.kind === "and";
     const isRoot = depth === 0;
-    const opTitle = isAnd
+    const opTitle = node.kind === "xor"
+      ? (isZh ? "XOR · 两项真假不同时成立" : "XOR · Exactly one condition matches")
+      : isAnd
       ? isDropMode
         ? isRoot
           ? (isZh ? "AND · 以下全部成立才丢弃" : "AND · All must hold to drop")

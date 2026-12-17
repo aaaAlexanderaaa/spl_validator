@@ -60,3 +60,23 @@ A3: (Recommended) 根因聚合（把缺宏/缺字段连带告警折叠到根因�
 A4: 我选1，但是reference是历史项目了，我计划直接把它拆出来做到本项目里，并且要做对做好
 执行节奏: 锁定方案并连续推进第一批至第四批，完成后统一验收（M-11 多面板 Dashboard 编辑器先立项留接口）
 '''
+
+[[sources]]
+id = "SRC-006"
+date = "2026-12-16"
+status = "active"
+context = "Owner-approved classic SPL profile, coordinates, diagnostics and compatibility choices for 1.2.0 (the five locked decisions)"
+quote = '''
+1. **`eval` / `where` bare dot `.` semantics (Decision 1 = Option A)**:
+   - Follow Splunk Enterprise 10.4 classic SPL rules strictly: inside `eval` and `where` expressions, bare `a.b` is string concatenation of `a` and `b`; single-quoted `'a.b'` is a dotted field reference.
+   - Command field slots (such as `rex field=columns.tls.hostname`, `spath`, `tstats`, `stats`, `fields`, `table`, `rename`, `dedup`, `bin`) and `search` left-hand predicates (such as `columns.pid=*`, `Target.Network.DNS{}`) continue accepting bare dotted field names.
+2. **Diagnostic deduplication & backward compatibility (Decision 2 = Option A)**:
+   - Deduplicate and unify overlapping `BEST*` / `OPT_*` / `LIM*` / `SEM-*` findings directly inside `@spl-validator/core`, emitting structured diagnostic facts (with stable `reasonId`, typed `params`, scope/stage/span identity, and canonical grouped cards) while keeping legacy `code`, `warnings`, and `optimizations` surfaces populated and backward-compatible for existing CLI, extension, and downstream editor consumers.
+3. **JSON flattened path identity (Decision 3 = Option A)**:
+   - Keep the existing `path` display string on flattened JSON schema entries, and add structured typed `segments` plus unique `pathId` (and collision indicator when distinct keys such as `Key("a.b")` and `Key("a")/Key("b")` render to the same display string).
+4. **Live-editing UX calibration on trailing pipe (`R1 F-013` / `R2 F-011`)**:
+   - In standard / submit-mode validation, a trailing pipe with no following command (`index=demo |`) is invalid (must not return `valid=true` silently).
+   - Provide an explicit optional live-editing tolerance flag or `incomplete` status distinction (e.g., option on `validate` or structured `incomplete` metadata) so interactive editors can handle in-progress typing gracefully without breaking strict/submit validation. Update the legacy `edge_cases.test.ts` trailing-pipe expectation accordingly and test both behaviors clearly.
+5. **Default target profile (`10.4.4` Classic SPL)**:
+   - Make Splunk Enterprise `10.4.4` Classic SPL the default active profile in `1.2.0` (with profile metadata surfaced in diagnostics instead of hardcoded `"10.0"` strings, and optional profile selection if a caller wants `10.0`). Keep `[subsearch] maxout` at compatible reference value unless overridden by `local/limits.conf` while explicitly surfacing the 10,000 vs 100 official-doc conflict. Support fractional percentiles (`perc99.95`, `p99.95`, `exactperc99.95`, `upperperc99.95`) per all three 10.0/10.2/10.4 aggregate-functions official pages (`R2 F-049`).
+'''

@@ -139,7 +139,7 @@ export function buildStudioShell(cfg: StudioShellConfig, cb: StudioShellCallback
     `<div class="wb-controls">` +
     (!isVisualizer
       ? `<button type="button" class="wb-btn" data-action="open-env">${isZh ? "环境与配置" : "Env & Conf"}</button>` +
-        (cfg.hasReference ? `<button type="button" class="wb-btn" data-action="open-ref">${isZh ? "10.0 手册" : "Reference"}</button>` : "") +
+        (cfg.hasReference ? `<button type="button" class="wb-btn" data-action="open-ref">${isZh ? "经典 SPL 速查" : "Reference"}</button>` : "") +
         `<button type="button" class="wb-btn" data-action="toggle-canvas" aria-pressed="${cfg.showCanvas}">${isZh ? (cfg.showCanvas ? "隐藏画布" : "显示画布") : cfg.showCanvas ? "Hide Graph" : "Show Graph"}</button>`
       : "") +
     `<button type="button" class="wb-btn wb-btn--ghost" data-action="toggle-locale">${isZh ? "EN" : "中文"}</button>` +

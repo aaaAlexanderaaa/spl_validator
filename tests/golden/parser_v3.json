@@ -176,13 +176,12 @@
         },
         {
             "name": "v3_search_in_whitespace_separated_values_warns",
-            "description": "IN value list tolerates whitespace-separated quoted strings (warns for style)",
+            "description": "IN requires comma separators even between quoted strings",
             "spl": "index=main action IN (\"a\" \"b\")",
             "expected": {
-                "valid": true,
-                "warning_codes": [
-                    "BEST015"
-                ]
+                "valid": false,
+                "error_codes": ["SPL011"],
+                "warning_codes_not": ["BEST015"]
             }
         },
         {
@@ -270,7 +269,7 @@
         {
             "name": "v3_search_in_value_allows_ipv4_cidr",
             "description": "IN value list accepts IPv4 CIDR values like 172.16.0.0/12",
-            "spl": "index=nsm_logs id.resp_h IN (0.0.0.0/0, 172.16.0.0/12)",
+            "spl": "index=demo_network id.resp_h IN (0.0.0.0/0, 172.16.0.0/12)",
             "expected": {
                 "valid": true
             }
@@ -288,8 +287,8 @@
         },
         {
             "name": "v3_markdown_fence_is_ignored_with_warning",
-            "description": "Markdown ```...``` is not SPL and is ignored for validation",
-            "spl": "index=main ```comment``` action=foo",
+            "description": "Wrapping Markdown ```spl ... ``` code fence is ignored with warning",
+            "spl": "```spl\nindex=main action=foo\n```",
             "expected": {
                 "valid": true,
                 "warning_codes": [

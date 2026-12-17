@@ -1,3 +1,4 @@
+// Role: Backward-compatible JSON 1.0 projection with additional diagnostic and source identities.
 import type { Pipeline } from "./ast.js";
 import type { ValidationResult, ValidationIssue } from "./models/result.js";
 import { OUTPUT_JSON_SCHEMA_VERSION, PACKAGE_VERSION } from "./contract.js";
@@ -6,6 +7,16 @@ import { groupWarnings, parseWarningGroups } from "./warningGroups.js";
 function issueToJson(issue: ValidationIssue) {
   return {
     code: issue.code,
+    reasonId: issue.reasonId,
+    params: issue.params,
+    scopeId: issue.scopeId,
+    stageId: issue.stageId,
+    stageIndex: issue.stageIndex,
+    start: issue.start,
+    end: issue.end,
+    expandedStart: issue.expandedStart,
+    expandedEnd: issue.expandedEnd,
+    profile: issue.profile,
     message: issue.message,
     line: issue.start.line,
     column: issue.start.column,
@@ -13,14 +24,21 @@ function issueToJson(issue: ValidationIssue) {
   };
 }
 
+export interface ValidationJsonOptions {
+  warningGroups?: string;
+  debugAst?: unknown;
+}
+
 export function buildValidationJsonDict(
-  result: ValidationResult,
-  _pipeline: Pipeline | null,
-  options?: {
-    warningGroups?: string;
-    debugAst?: unknown;
-  },
+  result: ValidationResult, options?: ValidationJsonOptions,
+): Record<string, unknown>;
+export function buildValidationJsonDict(
+  result: ValidationResult, pipeline: Pipeline | null | undefined, options?: ValidationJsonOptions,
+): Record<string, unknown>;
+export function buildValidationJsonDict(
+  result: ValidationResult, pipelineOrOptions?: Pipeline | ValidationJsonOptions | null, legacy?: ValidationJsonOptions,
 ): Record<string, unknown> {
+  const options = legacy ?? (pipelineOrOptions && !("commands" in pipelineOrOptions) ? pipelineOrOptions : undefined);
   const advice = options?.warningGroups ?? "optimization";
   const enabled = parseWarningGroups(advice);
   const grouped = groupWarnings(result.warnings, enabled);
@@ -34,7 +52,15 @@ export function buildValidationJsonDict(
     ...grouped.other,
   ];
 
+  // Leading comments are not editor wrappers. Keep this submit risk in the default CLI view.
+  if (/^(?:optimization|opt)$/i.test(advice.trim())) {
+    filteredWarnings.push(...result.warnings.filter(w => w.reasonId === "source.leadingComment"));
+  }
   const output: Record<string, unknown> = {
+    profile: result.profile,
+    dialect: "classic",
+    ...(result.incomplete ? { incomplete: true } : {}),
+    diagnostics: result.diagnostics,
     output_schema_version: OUTPUT_JSON_SCHEMA_VERSION,
     package_version: PACKAGE_VERSION,
     valid: result.is_valid,
@@ -45,6 +71,8 @@ export function buildValidationJsonDict(
   if (result.macroExpansion && (result.macroExpansion.didExpand || result.macroExpansion.expansions.length > 0)) {
     output.macro_expansion = {
       did_expand: result.macroExpansion.didExpand,
+      partial: result.macroExpansion.partial,
+      span_map: result.macroExpansion.spanMap,
       expanded_spl: result.macroExpansion.expandedSpl,
       unexpanded_macros: result.macroExpansion.unexpandedMacros,
       expansions: result.macroExpansion.expansions.map((e) => ({
@@ -67,9 +95,19 @@ export function buildValidationJsonDict(
   if (result.lineage) {
     output.lineage = {
       final_fields: result.lineage.finalFields,
+      branch_stages: result.lineage.branchStages,
+      partial_reasons: result.lineage.partialReasons,
       output_origins: result.lineage.outputOrigins,
       stages: result.lineage.stages.map((s) => ({
         stage_index: s.stageIndex,
+        scope_id: s.scopeId,
+        start: s.start,
+        end: s.end,
+        expanded_start: s.expandedStart,
+        expanded_end: s.expandedEnd,
+        presence: s.presence,
+        active_value_ids: s.activeValueIds,
+        partial_reasons: s.partialReasons,
         command: s.command,
         category: s.category,
         data_shape: s.dataShape,
@@ -91,6 +129,10 @@ export function buildValidationJsonDict(
 
   if (result.filterStages && result.filterStages.length > 0) {
     output.filter_stages = result.filterStages;
+  }
+
+  if (result.outputSchema) {
+    output.output_schema = result.outputSchema;
   }
 
   if (options?.debugAst !== undefined) {

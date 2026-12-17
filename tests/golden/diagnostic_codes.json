@@ -23,10 +23,11 @@
 
         {
             "name": "limsub_appendcols",
-            "description": "appendcols triggers LIMSUB subsearch limit",
+            "description": "appendcols retains LIMSUB but requires transformed results before the branch",
             "spl": "index=web | appendcols [search index=dns | stats count]",
             "expected": {
-                "valid": true,
+                "valid": false,
+                "error_codes": ["SPL010"],
                 "warning_codes": ["LIMSUB"]
             }
         },

@@ -1,282 +1,195 @@
-// Role: Recursive-descent expression, assignment, function-call, and aggregation parser for eval/where/stats contexts.
-import { type Token, TokenType } from "../tokens.js";
+// Role: Parse classic eval/where expressions, assignment targets and the field slots inside aggregates.
+import type { Aggregation } from "../ast.js";
+import { type Token, TokenType as T } from "../tokens.js";
+import { isEvalFieldStart, parseKeyList, parsePrimaryAtom } from "./expressionAtoms.js";
 import type { Assignment, Expression, FunctionCall } from "./expressionTypes.js";
 import { ParseError } from "./parseError.js";
-import type { Aggregation } from "../ast.js";
-import { isDottedNameSegment, parseInListItem, parsePrimaryAtom } from "./expressionAtoms.js";
+import { TokenCursor, isWord, touching } from "./tokenCursor.js";
 
-export class ExpressionParser {
-  private tokens: Token[];
-  private pos = 0;
-
-  constructor(tokens: Token[]) {
-    this.tokens = tokens;
+// Classic eval/where: comparisons bind inside NOT, then AND, OR, XOR.
+// In particular XOR is not OR, nor does it share AND's precedence.
+function precedence(t: Token): number {
+  switch (t.type) {
+    case T.XOR: return 1;
+    case T.OR: return 2;
+    case T.AND: return 3;
+    case T.IDENTIFIER: return t.value.toLowerCase() === "in" ? 4 : 0;
+    case T.EQ: case T.EQEQ: case T.NEQ: case T.LT:
+    case T.GT: case T.LTE: case T.GTE: case T.LIKE: return 4;
+    case T.PLUS: case T.MINUS: case T.DOT: return 5;
+    case T.STAR: case T.SLASH: case T.PERCENT: return 6;
+    default: return 0;
   }
+}
 
-  current(): Token {
-    if (this.pos < this.tokens.length) return this.tokens[this.pos]!;
-    const last = this.tokens[this.tokens.length - 1]!;
-    return { type: TokenType.EOF, value: "", start: last.end, end: last.end };
-  }
+export class ExpressionParser extends TokenCursor {
+  private depth = 0;
 
-  peek(offset = 0): Token {
-    const p = this.pos + offset;
-    if (p < this.tokens.length) return this.tokens[p]!;
-    return this.current();
-  }
+  parseExpression(): Expression { return this.parseBinary(1); }
 
-  advance(): Token {
-    const t = this.current();
-    this.pos += 1;
-    return t;
-  }
-
-  match(...types: TokenType[]): boolean {
-    return types.includes(this.current().type);
-  }
-
-  consume(type: TokenType, errorMsg: string): Token {
-    if (this.current().type === type) return this.advance();
-    throw new ParseError(errorMsg, this.current().start);
-  }
-
-  atEnd(): boolean {
-    return this.current().type === TokenType.EOF;
-  }
-
-  parseExpression(): Expression {
-    return this.parseOr();
-  }
-
-  private parseOr(): Expression {
-    let left = this.parseAnd();
-    while (this.match(TokenType.OR)) {
-      this.advance();
-      const right = this.parseAnd();
-      left = { kind: "BinaryOp", left, operator: "OR", right, start: left.start, end: right.end };
-    }
-    return left;
-  }
-
-  private parseAnd(): Expression {
-    let left = this.parseNot();
-    while (this.match(TokenType.AND, TokenType.XOR)) {
-      const opTok = this.advance();
-      const right = this.parseNot();
-      left = {
-        kind: "BinaryOp",
-        left,
-        operator: opTok.value.toUpperCase(),
-        right,
-        start: left.start,
-        end: right.end,
-      };
-    }
-    return left;
-  }
-
-  private parseNot(): Expression {
-    if (this.match(TokenType.NOT)) {
-      const opTok = this.advance();
-      const operand = this.parseNot();
-      return { kind: "UnaryOp", operator: "NOT", operand, start: opTok.start, end: operand.end };
-    }
-    return this.parseComparison();
-  }
-
-  private parseComparison(): Expression {
-    let left = this.parseAdditive();
-    while (true) {
-      if (
-        this.match(
-          TokenType.EQ,
-          TokenType.EQEQ,
-          TokenType.NEQ,
-          TokenType.LT,
-          TokenType.GT,
-          TokenType.LTE,
-          TokenType.GTE,
-          TokenType.LIKE,
-        )
-      ) {
-        const opTok = this.advance();
-        const right = this.parseAdditive();
-        const op = opTok.type === TokenType.LIKE ? opTok.value.toUpperCase() : opTok.value;
-        left = { kind: "BinaryOp", left, operator: op, right, start: left.start, end: right.end };
-        continue;
+  private parseBinary(minimum: number): Expression {
+    if (this.depth >= 256) throw new ParseError("Expression nesting is too deep", this.current().start);
+    this.depth++;
+    try {
+      let left: Expression;
+      if (this.match(T.NOT, T.PLUS, T.MINUS)) {
+        const prefix = this.advance();
+        const not = prefix.type === T.NOT;
+        const operand = this.parseBinary(not ? 4 : 7);
+        left = { kind: "UnaryOp", operator: not ? "NOT" : prefix.value, operand,
+          start: prefix.start, end: operand.end };
+      } else {
+        left = parsePrimaryAtom(this);
       }
-      if (
-        this.match(TokenType.IDENTIFIER) &&
-        this.current().value.toLowerCase() === "in" &&
-        this.peek(1).type === TokenType.LPAREN
-      ) {
-        this.advance();
-        this.advance();
-        const args: Expression[] = [left];
-        if (!this.match(TokenType.RPAREN)) {
-          args.push(parseInListItem(this));
-          while (this.match(TokenType.COMMA)) {
-            this.advance();
-            args.push(parseInListItem(this));
+      let level: number;
+      while ((level = precedence(this.current())) >= minimum) {
+        const op = this.advance();
+        if (op.type === T.IDENTIFIER) {
+          // Infix IN and in(...) share expression arguments. Bare x means a
+          // field here, unlike an unquoted value in a search predicate.
+          const args: Expression[] = [left];
+          let end;
+          if (this.match(T.SUBSEARCH)) {
+            args.push(parsePrimaryAtom(this));
+            end = args[1]!.end;
+          } else {
+            const items = this.parseFunctionCall(op);
+            args.push(...items.args);
+            end = items.end;
           }
+          left = { kind: "FunctionCall", name: "in", args, start: left.start, end };
+        } else {
+          const right = this.parseBinary(level + 1);
+          left = { kind: "BinaryOp", left, operator: op.value.toUpperCase(), right,
+            start: left.start, end: right.end };
         }
-        const endTok = this.consume(TokenType.RPAREN, "Expected ')' after IN (...) list");
-        left = { kind: "FunctionCall", name: "in", args, start: left.start, end: endTok.end };
-        continue;
       }
-      break;
+      return left;
+    } finally {
+      this.depth--;
     }
-    return left;
-  }
-
-  private parseAdditive(): Expression {
-    let left = this.parseMultiplicative();
-    while (this.match(TokenType.PLUS, TokenType.MINUS, TokenType.DOT)) {
-      const opTok = this.advance();
-      const right = this.parseMultiplicative();
-      left = { kind: "BinaryOp", left, operator: opTok.value, right, start: left.start, end: right.end };
-    }
-    return left;
-  }
-
-  private parseMultiplicative(): Expression {
-    let left = this.parseUnary();
-    while (this.match(TokenType.STAR, TokenType.SLASH, TokenType.PERCENT)) {
-      const opTok = this.advance();
-      const right = this.parseUnary();
-      left = { kind: "BinaryOp", left, operator: opTok.value, right, start: left.start, end: right.end };
-    }
-    return left;
-  }
-
-  private parseUnary(): Expression {
-    if (this.match(TokenType.MINUS)) {
-      const opTok = this.advance();
-      const operand = this.parseUnary();
-      return { kind: "UnaryOp", operator: "-", operand, start: opTok.start, end: operand.end };
-    }
-    return parsePrimaryAtom(this);
   }
 
   parseFunctionCall(nameToken: Token): FunctionCall {
-    this.consume(TokenType.LPAREN, "Expected '(' after function name");
+    this.consume(T.LPAREN, "Expected '(' after function name");
     const args: Expression[] = [];
-    if (!this.match(TokenType.RPAREN)) {
-      args.push(this.parseExpression());
-      while (this.match(TokenType.COMMA)) {
+    const deletes = nameToken.value.toLowerCase() === "json_delete";
+    if (!this.match(T.RPAREN)) {
+      while (true) {
+        args.push(deletes && args.length && this.match(T.LBRACKET) ? parseKeyList(this) : this.parseExpression());
+        if (!this.match(T.COMMA)) break;
         this.advance();
-        args.push(this.parseExpression());
       }
     }
-    const endToken = this.consume(TokenType.RPAREN, "Expected ')' after arguments");
-    return {
-      kind: "FunctionCall",
-      name: nameToken.value,
-      args,
-      start: nameToken.start,
-      end: endToken.end,
-    };
+    const end = this.consume(T.RPAREN, "Expected ')' after arguments").end;
+    return { kind: "FunctionCall", name: nameToken.value, args, start: nameToken.start, end };
   }
 
   parseAssignment(): Assignment | null {
-    if (this.match(TokenType.STRING)) {
-      if (this.peek(1).type !== TokenType.EQ) return null;
-      const nameToken = this.advance();
-      this.advance();
-      const value = this.parseExpression();
-      return {
-        kind: "Assignment",
-        field_name: nameToken.value,
-        value,
-        start: nameToken.start,
-        end: value.end,
-      };
+    const cursor = this.index;
+    const first = this.current();
+    const sign = this.match(T.MINUS, T.PLUS) ? this.advance().value : "";
+    const name = this.current();
+    if (!isEvalFieldStart(name) && name.type !== T.STRING) {
+      this.index = cursor;
+      return null;
     }
-    let nameToken: Token;
-    let parts: string[];
-    if (this.match(TokenType.MINUS, TokenType.PLUS)) {
-      const signTok = this.advance();
-      if (!this.match(TokenType.IDENTIFIER)) return null;
-      let offset = 1;
-      while (
-        this.peek(offset).type === TokenType.DOT &&
-        isDottedNameSegment(this.peek(offset + 1))
-      ) {
-        offset += 2;
+    let field = sign + this.advance().value;
+    if (name.type !== T.STRING) {
+      while (this.match(T.DOT) && isWord(this.peek(1))) {
+        this.advance();
+        field += "." + this.advance().value;
       }
-      if (this.peek(offset).type !== TokenType.EQ) return null;
-      nameToken = this.advance();
-      parts = [signTok.value + nameToken.value];
-    } else {
-      if (!this.match(TokenType.IDENTIFIER)) return null;
-      let offset = 1;
-      while (
-        this.peek(offset).type === TokenType.DOT &&
-        isDottedNameSegment(this.peek(offset + 1))
-      ) {
-        offset += 2;
-      }
-      if (this.peek(offset).type !== TokenType.EQ) return null;
-      nameToken = this.advance();
-      parts = [nameToken.value];
     }
-    while (this.match(TokenType.DOT) && isDottedNameSegment(this.peek(1))) {
-      this.advance();
-      parts.push(this.advance().value);
+    if (!this.match(T.EQ)) {
+      this.index = cursor;
+      return null;
     }
     this.advance();
     const value = this.parseExpression();
+    const dynamicFields = name.type === T.STRING ? [] :
+      Array.from(field.matchAll(/\{([^{}]+)\}/g), match => match[1]!);
     return {
-      kind: "Assignment",
-      field_name: parts.join("."),
-      value,
-      start: nameToken.start,
-      end: value.end,
+      kind: "Assignment", field_name: field, value, start: first.start, end: this.peek(-1).end,
+      ...(dynamicFields.length ? { dynamicFields } : {}),
     };
   }
 
   parseAggregation(): Aggregation | null {
-    if (!this.match(TokenType.IDENTIFIER)) return null;
-    const funcToken = this.advance();
-    const funcName = funcToken.value.toLowerCase();
-    let aggField: string | null = null;
+    if (!this.match(T.IDENTIFIER)) return null;
+    const fn = this.advance();
+    let name = fn.value;
+    if (/^(?:perc|p|exactperc|upperperc)\d+$/i.test(name) && this.match(T.NUMBER) &&
+        touching(fn, this.current()) && /^\.\d+$/.test(this.current().value)) {
+      name += this.advance().value;
+    }
     const args: Expression[] = [];
-    let endPos = funcToken.end;
-    if (this.match(TokenType.LPAREN)) {
+    let wrappedEval = false;
+    if (this.match(T.LPAREN)) {
       this.advance();
-      if (!this.match(TokenType.RPAREN)) {
-        if (this.match(TokenType.IDENTIFIER)) {
-          const fieldToken = this.advance();
-          aggField = fieldToken.value;
-          endPos = fieldToken.end;
-        } else if (this.match(TokenType.STAR)) {
+      if (!this.match(T.RPAREN)) {
+        while (true) {
+          const first = this.current();
+          if (first.value.toLowerCase() === "eval" && first.type === T.IDENTIFIER && this.peek(1).type === T.LPAREN) {
+            this.advance();
+            this.advance();
+            wrappedEval = true;
+            args.push(this.parseExpression());
+            this.consume(T.RPAREN, "Expected ')' after aggregate eval expression");
+          } else if (this.match(T.SUBSEARCH, T.MACRO)) {
+            args.push(parsePrimaryAtom(this));
+          } else if (isWord(first) && this.peek(1).type === T.LPAREN) {
+            args.push(this.parseFunctionCall(this.advance()));
+          } else {
+            const token = this.fieldSlot();
+            if (!token) throw new ParseError("Expected an aggregation argument", first.start);
+            if (token.type === T.NUMBER && name.toLowerCase() === "sparkline") {
+              args.push({ kind: "Literal", type: "span", value: token.value, start: token.start, end: token.end });
+            } else {
+              args.push({ kind: "FieldRef", name: token.value, start: token.start, end: token.end });
+            }
+          }
+          if (!this.match(T.COMMA)) break;
           this.advance();
-          aggField = "*";
-        } else {
-          const expr = this.parseExpression();
-          args.push(expr);
-          endPos = expr.end;
         }
       }
-      const rparen = this.consume(TokenType.RPAREN, "Expected ')' after aggregation");
-      endPos = rparen.end;
+      this.consume(T.RPAREN, "Expected ')' after aggregation");
     }
     let alias: string | null = null;
-    if (this.match(TokenType.AS)) {
+    if (this.match(T.AS)) {
       this.advance();
-      if (this.match(TokenType.IDENTIFIER)) {
-        const aliasToken = this.advance();
-        alias = aliasToken.value;
-        endPos = aliasToken.end;
+      const aliasToken = this.fieldSlot();
+      if (!aliasToken) throw new ParseError("Expected a field name after AS", this.current().start);
+      alias = aliasToken.value;
+      // An alias such as count(x) may refer to the conventional output name.
+      if (this.match(T.LPAREN) && touching(aliasToken, this.current())) {
+        const open = this.advance();
+        let depth = 1;
+        alias += open.value;
+        while (!this.atCommandBoundary() && depth) {
+          const part = this.advance();
+          if (part.type === T.LPAREN) depth++;
+          if (part.type === T.RPAREN) depth--;
+          alias += part.value;
+        }
+        if (depth) throw new ParseError("Expected ')' after aggregation alias", open.start);
       }
     }
     return {
-      function: funcName,
-      agg_field: aggField,
-      args,
-      alias,
-      start: funcToken.start,
-      end: endPos,
+      function: name, agg_field: firstField(args), args, alias, start: fn.start, end: this.peek(-1).end,
+      ...(wrappedEval ? { wrappedEval: true } : {}),
     };
   }
+}
+
+function firstField(args: Expression[]): string | null {
+  const pending = args.slice().reverse();
+  while (pending.length) {
+    const e = pending.pop()!;
+    if (e.kind === "FieldRef") return e.name;
+    if (e.kind === "FunctionCall") for (let i = e.args.length - 1; i >= 0; i--) pending.push(e.args[i]!);
+    if (e.kind === "UnaryOp") pending.push(e.operand);
+    if (e.kind === "BinaryOp") pending.push(e.right, e.left);
+  }
+  return null;
 }

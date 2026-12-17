@@ -33,8 +33,8 @@ describe("Multi-ecosystem public SPL corpora regression suite", () => {
   it("validates splunk/security_content multi-stage prompt injection with macro expansion and filter trees", () => {
     const macros = parseMacrosConf(
       [
-        "[aws_bedrock_claude]",
-        "definition = index=aws_bedrock sourcetype=aws:bedrock:invocation",
+        "[demo_inference]",
+        "definition = index=demo_model sourcetype=demo:model:invocation",
         "",
         "[security_content_ctime(1)]",
         "args = field",
@@ -42,7 +42,7 @@ describe("Multi-ecosystem public SPL corpora regression suite", () => {
       ].join("\n"),
     );
     const spl = [
-      "`aws_bedrock_claude`",
+      "`demo_inference`",
       '| rename "identity.arn" AS user_arn, "input.inputBodyJson.messages{}.content{}.text" AS prompt_mv',
       '| eval prompt_text = mvjoin(prompt_mv, " || ")',
       "| where isnotnull(prompt_text) AND isnotnull(user_arn)",

@@ -1,5 +1,6 @@
 // Role: Official Splunk default/*.conf (read-only baseline) + local/*.conf (editable override) layering manager.
 import {
+  DEFAULT_PROFILE,
   getDefaultCommandsConfText,
   getDefaultLimitsConfText,
   getDefaultPropsConfText,
@@ -103,7 +104,7 @@ export function renderConfPanel(container: HTMLElement, options: ConfPanelOption
         : "") +
       `<div class="wb-split">` +
       `<div>` +
-      `<div class="wb-editor-bar"><span class="wb-label">${isZh ? `default/${cur.label}（官方 10.0.1 只读基线）` : `default/${cur.label} (Read-only 10.0.1 baseline)`}</span></div>` +
+      `<div class="wb-editor-bar"><span class="wb-label">${isZh ? `default/${cur.label}（经典 SPL ${DEFAULT_PROFILE} 只读基线）` : `default/${cur.label} (Read-only classic SPL ${DEFAULT_PROFILE} baseline)`}</span></div>` +
       `<pre class="wb-code-box conf-readonly">${escHtml(cur.defaultText)}</pre>` +
       `</div>` +
       `<div>` +

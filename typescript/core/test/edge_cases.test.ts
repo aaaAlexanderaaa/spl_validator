@@ -6,8 +6,8 @@
  */
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validate, buildValidationJsonDict } from "../src/index.ts";
-import { Lexer } from "../src/lexer.ts";
+import { validate, buildValidationJsonDict } from "../src/index.js";
+import { Lexer } from "../src/lexer.js";
 
 // ── Lexer edge cases ─────────────────────────────────────────────────
 
@@ -101,9 +101,15 @@ test("validator: single pipe is invalid", () => {
   assert.equal(r.is_valid, false);
 });
 
-test("validator: trailing pipe is tolerated", () => {
-  const r = validate("index=web | stats count |", { strict: false });
-  assert.equal(r.is_valid, true);
+test("validator: trailing pipe requires another command on submit; editors can distinguish an incomplete stage", () => {
+  const query = "index=web | stats count |";
+  const submitted = validate(query, { strict: false });
+  assert.equal(submitted.is_valid, false);
+  assert.equal(submitted.errors.at(-1)?.reasonId, "command.missing");
+  const editing = validate(query, { liveEditing: true });
+  assert.equal(editing.is_valid, true);
+  assert.equal(editing.incomplete, true);
+  assert.equal(editing.ast?.commands.at(-1)?.name, "stats");
 });
 
 test("validator: double pipe is invalid", () => {
@@ -173,9 +179,10 @@ test("warnings: unbounded transaction triggers BEST003", () => {
   assert.ok(r.warnings.some((w) => w.code === "BEST003"));
 });
 
-test("warnings: transaction maxspan still triggers BEST003 (options not parsed)", () => {
+test("warnings: transaction maxspan is a bound, even when it follows the field", () => {
   const r = validate("index=web | transaction host maxspan=30m", { strict: false });
-  assert.ok(r.warnings.some((w) => w.code === "BEST003"));
+  assert.equal(r.ast?.commands[1]?.options.maxspan, "30m");
+  assert.ok(!r.warnings.some((w) => w.code === "BEST003"));
 });
 
 test("warnings: consecutive eval triggers BEST008", () => {

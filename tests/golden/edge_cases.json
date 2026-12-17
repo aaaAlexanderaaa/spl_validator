@@ -12,10 +12,11 @@
         },
         {
             "name": "trailing_pipe_tolerated",
-            "description": "Trailing pipe is tolerated by both implementations",
+            "description": "A trailing pipe is incomplete in an editor and invalid on submit",
             "spl": "index=web | stats count |",
             "expected": {
-                "valid": true
+                "valid": false,
+                "error_codes": ["SPL006"]
             }
         },
         {
@@ -142,8 +143,8 @@
         },
         {
             "name": "extraction_before_filter",
-            "description": "rex before where warns BEST009",
-            "spl": "index=web | rex \"(?<ip>\\d+)\" | where ip!=\"0\"",
+            "description": "rex before an independent where filter warns BEST009",
+            "spl": "index=web | rex \"(?<ip>\\d+)\" | where status>=400",
             "expected": {
                 "valid": true,
                 "warning_codes": ["BEST009"]

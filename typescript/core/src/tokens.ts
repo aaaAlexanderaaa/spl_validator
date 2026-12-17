@@ -1,6 +1,10 @@
-export const TokenType = {
+// Role: Lossless source positions and classic SPL lexical categories.
+export const TokenType = Object.freeze({
   PIPE: "PIPE",
   COMMA: "COMMA",
+  LBRACE: "LBRACE",
+  RBRACE: "RBRACE",
+  COLON: "COLON",
   LPAREN: "LPAREN",
   RPAREN: "RPAREN",
   LBRACKET: "LBRACKET",
@@ -9,6 +13,7 @@ export const TokenType = {
   STRING: "STRING",
   NUMBER: "NUMBER",
   MACRO: "MACRO",
+  SUBSEARCH: "SUBSEARCH",
   AND: "AND",
   OR: "OR",
   NOT: "NOT",
@@ -40,11 +45,11 @@ export const TokenType = {
   WILDCARD: "WILDCARD",
   EOF: "EOF",
   ERROR: "ERROR",
-} as const;
+} as const);
 
 export type TokenType = (typeof TokenType)[keyof typeof TokenType];
 
-export const KEYWORDS: Record<string, TokenType> = {
+export const KEYWORDS: Readonly<Record<string, TokenType>> = Object.freeze({
   and: TokenType.AND,
   or: TokenType.OR,
   not: TokenType.NOT,
@@ -59,7 +64,7 @@ export const KEYWORDS: Record<string, TokenType> = {
   true: TokenType.TRUE,
   false: TokenType.FALSE,
   null: TokenType.NULL,
-};
+});
 
 export interface Position {
   line: number;
@@ -68,6 +73,8 @@ export interface Position {
 }
 
 export interface Token {
+  /** Quote kind is part of expression semantics: 'field' versus "value". */
+  quote?: "'" | '"';
   type: TokenType;
   value: string;
   start: Position;

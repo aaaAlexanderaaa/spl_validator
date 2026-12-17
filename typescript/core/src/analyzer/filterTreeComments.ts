@@ -27,6 +27,6 @@ export function attachFilterClauseComments(
     const chStart = ch.start?.offset ?? prevEnd;
     const hits = inlineComments.filter((c) => c.startOffset >= prevEnd && c.endOffset <= chStart);
     if (hits.length) ch.comment = hits.map((h) => h.text).join(" · ");
-    prevEnd = Math.max(prevEnd, (ch.end?.offset ?? chStart) + 1);
+    prevEnd = Math.max(prevEnd, ch.end?.offset ?? chStart);
   }
 }

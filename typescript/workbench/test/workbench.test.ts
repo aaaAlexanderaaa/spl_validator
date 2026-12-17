@@ -15,6 +15,8 @@ import {
   formatDisplayFormula,
   hasMixedPrecedence,
 } from "../src/filterTreeLogic.js";
+import { buildJsonSchemaTree, formatJsonSchemaPreview } from "../src/jsonSchemaPreview.js";
+import { renderTopologyRowHtml } from "../src/topologyHtml.js";
 import { parseMacrosConf, validate } from "@spl-validator/core";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -107,7 +109,7 @@ describe("@spl-validator/workbench SVG diagram & bundles", () => {
 
   it("builds deterministic AST spatial topology with parallel eval DAG fan-out, nested boolean gates, and vertical SVG export", () => {
     const spl = [
-      "`aws_bedrock_claude`",
+      "`demo_inference`",
       '| rename "identity.arn" AS user_arn',
       '| eval s_a = if(match(prompt_text, "alpha"), 1, 0)',
       '| eval s_b = if(match(prompt_text, "beta"), 1, 0)',
@@ -116,7 +118,7 @@ describe("@spl-validator/workbench SVG diagram & bundles", () => {
       "| stats count BY user_arn",
       "| where prompt_text == \"x\"",
     ].join("\n");
-    const macros = parseMacrosConf("[aws_bedrock_claude]\ndefinition = index=aws_bedrock sourcetype=aws:bedrock\n");
+    const macros = parseMacrosConf("[demo_inference]\ndefinition = index=demo_model sourcetype=demo:model\n");
     const res = validate(spl, { strict: true, context: { macros } });
     const graph = buildTopologyGraph(res, { locale: "zh-CN", foldAdjacent: true });
 
@@ -230,5 +232,42 @@ describe("@spl-validator/workbench SVG diagram & bundles", () => {
     const urlTrace = graph.lineageIndex.traceField("net.http.url");
     const evalEv = urlTrace.events.find((e) => e.stageIndex === 2);
     assert.equal(evalEv?.labelZh, "派生 body");
+  });
+
+  it("formats pseudo-JSON previews, builds output schema trees, and attaches expanded hover previews to topology eval nodes", () => {
+    const spl = [
+      "index=sec",
+      '| eval actor = json_object("user", User, "ip", \'event.src_ip\')',
+      '| eval payload = if(sev=="high", json_object("actor", actor, "severity", "high", "tags", mv_to_json_array(tag_list)), json_object("actor", actor, "severity", "low", "note", reason))',
+      "| table payload",
+    ].join("\n");
+    const res = validate(spl);
+    const tree = buildJsonSchemaTree(res);
+    assert.equal(tree.entries.length, 1);
+
+    const entry = tree.entries[0]!;
+    assert.equal(entry.field, "payload");
+    assert.ok(entry.preview.includes('"user": <User>'));
+    assert.ok(entry.preview.includes('"ip": <event.src_ip>'));
+    assert.ok(entry.preview.includes('"severity": "high" | "low"'));
+    assert.ok(entry.preview.includes('"tags"?: ['));
+    assert.ok(entry.preview.includes('"note"?: <reason>'));
+    assert.ok(entry.compactPreview.includes('"user": <User>'));
+
+    const truncated = formatJsonSchemaPreview(entry.schema, { maxLines: 3 });
+    assert.match(truncated, /\/\/ \.\.\. \(\+\d+ lines\)$/);
+
+    const graph = buildTopologyGraph(res, { locale: "zh-CN", foldAdjacent: true });
+    const evalRow = graph.rows.find((r) => r.kind === "eval_dag");
+    assert.ok(evalRow?.evalLayers?.length === 2);
+    const actorBranch = evalRow.evalLayers![0]!.find((b) => b.targetField === "actor");
+    const payloadBranch = evalRow.evalLayers![1]!.find((b) => b.targetField === "payload");
+    assert.equal(actorBranch?.exprShort, "json_object(2 组键值)");
+    assert.ok(actorBranch?.jsonPreview?.includes('"ip": <event.src_ip>'));
+    assert.ok(payloadBranch?.jsonPreview?.includes('"actor": {'));
+    assert.ok(payloadBranch?.jsonPreview?.includes('"note"?: <reason>'));
+
+    const html = renderTopologyRowHtml(evalRow, 1, graph.rows.length, true, null);
+    assert.ok(html.includes("&lt;event.src_ip&gt;"), "topology eval hover title should contain expanded pseudo-JSON preview");
   });
 });

@@ -2,23 +2,24 @@
 import registryData from "./generated/registryData.js";
 
 export interface CommandDefJson {
-  name: string;
-  type: string;
-  required_args: string[];
-  optional_args: Record<string, string>;
-  clauses: string[];
-  limit_key: string | null;
-  semantic_key: string | null;
-  filters_events: boolean;
+  readonly name: string;
+  readonly type: string;
+  readonly required_args: readonly string[];
+  readonly optional_args: Readonly<Record<string, string>>;
+  readonly clauses: readonly string[];
+  readonly limit_key: string | null;
+  readonly semantic_key: string | null;
+  readonly filters_events: boolean;
 }
 
 export interface FunctionDefJson {
-  name: string;
-  min_args: number;
-  max_args: number | null;
-  context: string;
-  category: string;
-  syntax: string;
+  readonly name: string;
+  readonly min_args: number;
+  readonly max_args: number | null;
+  readonly context: string;
+  readonly category: string;
+  readonly syntax: string;
+  readonly pair_offset?: number;
 }
 
 export interface RegistryPackDef {
@@ -30,7 +31,11 @@ export interface RegistryPackDef {
   functions?: Record<string, FunctionDefJson>;
 }
 
+export type ClassicProfile = "10.4.4" | "10.0";
+
 export interface RegistryOptions {
+  /** Classic SPL only. 10.0 selects the earlier configuration baseline. */
+  profile?: ClassicProfile;
   /** Built-in pack names to enable. Omit to use default_enabled packs; pass [] for core-only. */
   enabledPacks?: string[];
   /** Additional custom command/function packs merged immutably for this validation run. */
@@ -38,6 +43,8 @@ export interface RegistryOptions {
 }
 
 export interface Registry {
+  readonly profile?: ClassicProfile;
+  readonly dialect?: "classic";
   readonly commands: Readonly<Record<string, CommandDefJson>>;
   readonly commandAliases: Readonly<Record<string, string>>;
   readonly functions: Readonly<Record<string, FunctionDefJson>>;
@@ -66,8 +73,37 @@ interface RawRegistryPayload {
   statsAggregationCommands: readonly string[];
 }
 
-const rawData = registryData as unknown as RawRegistryPayload;
-const PERCENTILE_PATTERN = /^(perc|p|exactperc|upperperc)(\d+)$/i;
+/** Called only for generated data and owned copies, never a caller's mutable objects. */
+function freezeOwned<T>(object: T): T {
+  if (object !== null && typeof object === "object" && !Object.isFrozen(object)) {
+    for (const item of Object.values(object)) freezeOwned(item);
+    Object.freeze(object);
+  }
+  return object;
+}
+
+// Freezing a native Set still permits add/delete. The backing collection never escapes,
+// including as the third argument to forEach.
+function readonlySet(values: Iterable<string>): ReadonlySet<string> {
+  const inner = new Set(values);
+  const view: ReadonlySet<string> = {
+    get size() { return inner.size; },
+    has: (v) => inner.has(v),
+    values: () => inner.values(),
+    keys: () => inner.keys(),
+    entries: () => inner.entries(),
+    [Symbol.iterator]: () => inner[Symbol.iterator](),
+    forEach(fn, self) { for (const value of inner) fn.call(self, value, value, view); },
+  };
+  return Object.freeze(view);
+}
+
+const rawData = freezeOwned(registryData) as unknown as RawRegistryPayload;
+const percentile = registryData.percentiles;
+const rankPattern = percentile.fractional ? "\\d+(?:\\.\\d+)?" : "\\d+";
+const PERCENTILE_PATTERN = new RegExp("^(" + percentile.prefixes.join("|") + ")(" + rankPattern + ")$", "i");
+export const DEFAULT_PROFILE: ClassicProfile = registryData.splunkVersion;
+
 
 function normalizeCommandDef(name: string, partial: Partial<CommandDefJson>): CommandDefJson {
   return {
@@ -83,17 +119,23 @@ function normalizeCommandDef(name: string, partial: Partial<CommandDefJson>): Co
 }
 
 export function createRegistry(options?: RegistryOptions): Registry {
-  const commands: Record<string, CommandDefJson> = { ...rawData.coreCommands };
-  const commandAliases: Record<string, string> = { ...rawData.coreAliases };
-  const functions: Record<string, FunctionDefJson> = { ...rawData.functions };
-  const statsArityOverrides: Record<string, FunctionDefJson> = { ...rawData.statsArityOverrides };
+  const profile = options?.profile ?? DEFAULT_PROFILE;
+  const commands: Record<string, CommandDefJson> = Object.assign(Object.create(null), rawData.coreCommands);
+  if (profile === "10.0") {
+    const { splunk_federated_provider: _, ...optional_args } = commands.search!.optional_args;
+    commands.search = { ...commands.search!, optional_args };
+    commands.makeresults = { ...commands.makeresults!, limit_key: null };
+  }
+  const commandAliases: Record<string, string> = Object.assign(Object.create(null), rawData.coreAliases);
+  const functions: Record<string, FunctionDefJson> = Object.assign(Object.create(null), rawData.functions);
+  const statsArityOverrides: Record<string, FunctionDefJson> = Object.assign(Object.create(null), rawData.statsArityOverrides);
   const enabledPackNames: string[] = [];
 
   const packList: RegistryPackDef[] = [];
   if (options?.enabledPacks !== undefined) {
     for (const packName of options.enabledPacks) {
       const builtIn = rawData.packs[packName];
-      if (builtIn) packList.push(builtIn);
+      if (builtIn && Object.hasOwn(rawData.packs, packName)) packList.push(builtIn);
     }
   } else {
     for (const builtIn of Object.values(rawData.packs)) {
@@ -114,17 +156,21 @@ export function createRegistry(options?: RegistryOptions): Registry {
       commandAliases[alias.toLowerCase()] = target.toLowerCase();
     }
     for (const [fnName, fnDef] of Object.entries(pack.functions ?? {})) {
-      functions[fnName.toLowerCase()] = fnDef;
+      const key = fnName.toLowerCase();
+      const { name, min_args, max_args, category, context, syntax, pair_offset } = fnDef;
+      functions[key] = { name, min_args, max_args, category, context, syntax,
+        ...(pair_offset === undefined ? {} : { pair_offset }) };
+      if (fnDef.context !== "eval") delete statsArityOverrides[key];
     }
   }
 
-  const generatingCommands = new Set(
+  const generatingCommands = readonlySet(
     Object.values(commands)
       .filter((c) => c.type === "generating")
       .map((c) => c.name.toLowerCase()),
   );
-  const evalExpressionCommands = new Set(rawData.evalExpressionCommands.map((s) => s.toLowerCase()));
-  const statsAggregationCommands = new Set(rawData.statsAggregationCommands.map((s) => s.toLowerCase()));
+  const evalExpressionCommands = readonlySet(rawData.evalExpressionCommands.map((s) => s.toLowerCase()));
+  const statsAggregationCommands = readonlySet(rawData.statsAggregationCommands.map((s) => s.toLowerCase()));
 
   const canonicalCommandName = (name: string): string => {
     const k = name.toLowerCase();
@@ -150,16 +196,16 @@ export function createRegistry(options?: RegistryOptions): Registry {
     if (context === undefined || context === "stats") {
       const m = PERCENTILE_PATTERN.exec(name);
       if (m) {
-        const percentile = parseInt(m[2]!, 10);
-        if (percentile >= 0 && percentile <= 100) {
-          return {
+        const rank = Number(m[2]);
+        if (rank >= percentile.min && rank <= percentile.max) {
+          return Object.freeze({
             name: key,
             min_args: 1,
             max_args: 1,
             context: "stats",
             category: "statistical",
             syntax: `${m[1]!.toLowerCase()}<0-100>(<field>)`,
-          };
+          });
         }
       }
     }
@@ -167,9 +213,11 @@ export function createRegistry(options?: RegistryOptions): Registry {
   };
 
   return Object.freeze({
-    commands: Object.freeze(commands),
+    profile,
+    dialect: "classic" as const,
+    commands: freezeOwned(commands),
     commandAliases: Object.freeze(commandAliases),
-    functions: Object.freeze(functions),
+    functions: freezeOwned(functions),
     statsArityOverrides: Object.freeze(statsArityOverrides),
     generatingCommands,
     evalExpressionCommands,
@@ -193,6 +241,9 @@ export function createRegistry(options?: RegistryOptions): Registry {
           return `Function '${name}' requires exactly ${func.min_args} argument(s), got ${argCount}`;
         }
         return `Function '${name}' requires at least ${func.min_args} argument(s), got ${argCount}`;
+      }
+      if (func.pair_offset !== undefined && (argCount - func.pair_offset) % 2 !== 0) {
+        return `Function '${name}' requires complete argument pairs, got ${argCount} argument(s)`;
       }
       if (func.max_args !== null && argCount > func.max_args) {
         return `Function '${name}' accepts at most ${func.max_args} argument(s), got ${argCount}`;

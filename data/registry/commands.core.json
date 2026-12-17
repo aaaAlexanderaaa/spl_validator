@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "splunk_version": "10.0.1",
-  "source": "Reconciled from data/official_conf/searchbnf.conf and data/official_conf/help_splunk_10_0_snapshot.json",
+  "splunk_version": "10.4.4",
+  "source": "Classic Search Reference 10.4; historical searchbnf.conf and 10.0 quick-reference snapshots retained for coverage.",
   "commands": {
     "abstract": {
       "clauses": [],
@@ -150,10 +150,13 @@
     "appendcols": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": "subsearch",
+      "limit_key": "append",
       "name": "appendcols",
       "optional_args": {
-        "override": "bool"
+        "maxout": "int",
+        "maxtime": "int",
+        "override": "bool",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,
@@ -646,6 +649,11 @@
       "name": "foreach",
       "optional_args": {
         "fieldstr": "str",
+        "itemstr": "str",
+        "iterstr": "str",
+        "matchseg1": "str",
+        "matchseg2": "str",
+        "matchseg3": "str",
         "matchstr": "str",
         "mode": "str"
       },
@@ -908,9 +916,7 @@
         "type": "str",
         "usetime": "bool"
       },
-      "required_args": [
-        "field_list"
-      ],
+      "required_args": [],
       "semantic_key": "join_excludes",
       "type": "dataset"
     },
@@ -1046,11 +1052,13 @@
     "makeresults": {
       "clauses": [],
       "filters_events": false,
-      "limit_key": null,
+      "limit_key": "makeresults",
       "name": "makeresults",
       "optional_args": {
         "annotate": "bool",
         "count": "int",
+        "data": "str",
+        "format": "str",
         "splunk_server": "str",
         "splunk_server_group": "str"
       },
@@ -1311,11 +1319,14 @@
       "limit_key": null,
       "name": "outputlookup",
       "optional_args": {
+        "allow_updates": "bool",
         "append": "bool",
+        "create_context": "str",
         "create_empty": "bool",
         "createinapp": "bool",
         "key_field": "str",
         "max": "int",
+        "output_format": "str",
         "override_if_empty": "bool"
       },
       "required_args": [
@@ -1621,7 +1632,8 @@
         "index": "str",
         "latest": "str",
         "source": "str",
-        "sourcetype": "str"
+        "sourcetype": "str",
+        "splunk_federated_provider": "str"
       },
       "required_args": [],
       "semantic_key": null,
@@ -1948,6 +1960,9 @@
       "limit_key": null,
       "name": "tojson",
       "optional_args": {
+        "default_type": "str",
+        "fill_null": "bool",
+        "include_internal": "bool",
         "include_nulls": "bool",
         "output_field": "str"
       },
@@ -1988,14 +2003,17 @@
       "optional_args": {
         "connected": "bool",
         "delim": "str",
+        "keepevicted": "bool",
         "keeporphans": "bool",
         "maxevents": "int",
         "maxopenevents": "int",
         "maxopentxn": "int",
         "maxpause": "str",
         "maxspan": "str",
-        "mvlist": "bool",
+        "mvlist": "bool|field_list",
+        "mvraw": "bool",
         "name": "str",
+        "nullstr": "str",
         "unifyends": "bool"
       },
       "required_args": [],
@@ -2055,6 +2073,7 @@
         "allow_old_summaries": "bool",
         "append": "bool",
         "chunk_size": "int",
+        "fillnull_value": "str",
         "include_reduced_buckets": "bool",
         "local": "bool",
         "prestats": "bool",
@@ -2104,7 +2123,8 @@
       "name": "union",
       "optional_args": {
         "maxout": "int",
-        "maxtime": "int"
+        "maxtime": "int",
+        "timeout": "int"
       },
       "required_args": [],
       "semantic_key": null,

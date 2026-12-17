@@ -1,448 +1,265 @@
-// Role: Specialized command-body parsers for stats-family, top/rare, eval, where, bin, and generic piped commands.
-import type { Aggregation, Argument, Clause } from "../ast.js";
-import { CommandParser } from "../parser/commandParser.js";
-import { ExpressionParser } from "../parser/expressionParser.js";
+// Role: Dispatch stage grammars, preserving the different meanings of keyword and expression slots.
+import type { Aggregation, Argument, Clause, Expression, RenamePair } from "../ast.js";
+import { CommandParser, isAggregateCommand } from "../parser/commandParser.js";
+import { TokenCursor } from "../parser/tokenCursor.js";
 import { ParseError } from "../parser/parseError.js";
-import { type Token, TokenType } from "../tokens.js";
-import { addError, addWarning } from "../models/result.js";
-import type { ValidationResult } from "../models/result.js";
+import { addError, addWarning, type ValidationResult } from "../models/result.js";
 import type { Registry } from "../registry.js";
-import {
-  coalesceDottedIdentifiers,
-  isPositionalArgToken,
-  normalizePositionalArgTokens,
-} from "./helpers.js";
+import { type Token, TokenType as T } from "../tokens.js";
+import { parseStatsBody } from "./statsBody.js";
+import { parseDataWhere } from "./dataWhere.js";
 
 export interface ParsedCommandBody {
   options: Record<string, unknown>;
+  optionSpans?: Record<string, Span>;
   clauses: Record<string, Clause>;
   args: Argument[];
   aggregations: Aggregation[];
+  renamePairs?: RenamePair[];
 }
 
-const STATS_FAMILY = new Set([
-  "stats",
-  "chart",
-  "timechart",
-  "eventstats",
-  "streamstats",
-  "sistats",
-  "sichart",
-  "sitimechart",
-]);
+type Span = Pick<Token, "start" | "end">;
+
+function argument(t: Span, value: unknown): Argument {
+  return { start: t.start, end: t.end, value };
+}
+
+function problem(
+  result: ValidationResult, t: Span, command: string, code: string, reasonId: string, message: string,
+  field?: string, suggestion?: string,
+): void {
+  addError(result, code, message, t.start, t.end, suggestion, { reasonId, params: { command, field } });
+}
 
 export function parsePipedCommandBody(
-  cmdName: string,
-  argTokens: Token[],
-  cmdStart: Token,
-  cmdEnd: Token,
-  result: ValidationResult,
-  registry: Registry,
+  cmdName: string, argTokens: Token[], cmdStart: Token, _cmdEnd: Token,
+  result: ValidationResult, registry: Registry,
 ): ParsedCommandBody {
-  const options: Record<string, unknown> = {};
-  const clauses: Record<string, Clause> = {};
-  const args: Argument[] = [];
-  let aggregations: Aggregation[] = [];
-  const canonical = registry.canonicalCommandName(cmdName);
-
-  const cmdParser = new CommandParser(argTokens);
+  const body: ParsedCommandBody = { options: {}, clauses: {}, args: [], aggregations: [] };
+  const name = registry.canonicalCommandName(cmdName);
+  const parser = new CommandParser(argTokens, registry);
   try {
-    if (STATS_FAMILY.has(canonical)) {
-      aggregations = parseStatsBody(cmdName, argTokens, cmdParser, options, clauses, args, result);
-    } else if (canonical === "top" || canonical === "rare") {
-      parseTopRareBody(cmdParser, cmdStart, cmdEnd, options, clauses, args);
-    } else if (canonical === "eval") {
-      parseEvalBody(argTokens, cmdStart, cmdEnd, args, result);
-    } else if (canonical === "where") {
-      parseWhereBody(argTokens, cmdStart, cmdEnd, args, result);
-    } else if (canonical === "bin") {
-      parseBinBody(argTokens, cmdStart, cmdEnd, options, args, result, registry);
+    if (isAggregateCommand(name, registry)) {
+      parseStatsBody(parser, name, cmdStart, body, result);
+    } else if (name === "eval" || name === "fieldformat" || name === "where") {
+      expressionBody(parser, name, cmdStart, body, result);
+    } else if (name === "rename") {
+      renameBody(parser, body, result);
+    } else if (name === "bin") {
+      binBody(parser, body, cmdStart, result, registry);
     } else {
-      parseGenericBody(cmdParser, cmdStart, cmdEnd, options, clauses, args);
+      genericBody(parser, name, body);
     }
   } catch (e) {
-    if (e instanceof ParseError) {
-      addError(result, "SPL011", e.message, e.position, e.position);
-    } else {
-      throw e;
+    if (!(e instanceof ParseError)) throw e;
+    const hit = argTokens.find(t => t.start.offset === e.position.offset);
+    const trailing = argTokens.at(-1);
+    const missingOperand = name === "where" && trailing && e.position.offset === trailing.end.offset &&
+      [T.EQ, T.EQEQ, T.NEQ, T.GT, T.GTE, T.LT, T.LTE, T.LIKE, T.AND, T.OR, T.XOR, T.NOT]
+        .some(type => type === trailing.type);
+    if (hit?.type !== T.ERROR) {
+      addError(result, "SPL011", e.message, e.position, hit?.end ?? e.position, undefined,
+        { reasonId: missingOperand ? "where.missingOperand" : "syntax.expression",
+          params: { command: name, key: hit?.value, operator: missingOperand ? trailing?.value : undefined } });
     }
   }
-
-  return { options, clauses, args, aggregations };
+  if (Object.keys(parser.optionSpans).length) body.optionSpans = parser.optionSpans;
+  return body;
 }
 
-function parseStatsBody(
-  cmdName: string,
-  argTokens: Token[],
-  cmdParser: CommandParser,
-  options: Record<string, unknown>,
-  clauses: Record<string, Clause>,
-  args: Argument[],
-  result: ValidationResult,
-): Aggregation[] {
-  for (const tok of argTokens) {
-    if (tok.type === TokenType.IDENTIFIER || tok.type === TokenType.AS) {
-      args.push({ start: tok.start, end: tok.end, value: tok.value });
-    }
-  }
-  Object.assign(options, cmdParser.parseOptions());
-  const [aggregations, unexpected, fnErrs] = cmdParser.parseStatsArgs();
-  for (const tok of unexpected) {
-    addError(
-      result,
-      "SPL008",
-      `Unexpected identifier '${tok.value}' in ${cmdName} command`,
-      tok.start,
-      tok.end,
-      "Check syntax: this may be a typo or misplaced argument",
-    );
-  }
-  for (const [code, message, st, en] of fnErrs) {
-    addError(result, code, message, st, en);
-  }
-  const byClause = cmdParser.parseByClause();
-  if (byClause) clauses.BY = byClause;
-  return aggregations;
+function partialMacro(macro: Token, name: string, result: ValidationResult, body: ParsedCommandBody): void {
+  addWarning(result, "SPL053", "Unexpanded macro in " + name + "; expression analysis is partial",
+    macro.start, macro.end, "Supply macros.conf in ProjectContext to expand macros before validation.",
+    { reasonId: "macro.expression", params: { command: name } });
+  const node: Expression = {
+    kind: "Literal", type: "macro", value: macro.value, start: macro.start, end: macro.end,
+  };
+  body.args.push(argument(macro, node));
 }
 
-function parseTopRareBody(
-  cmdParser: CommandParser,
-  cmdStart: Token,
-  cmdEnd: Token,
-  options: Record<string, unknown>,
-  clauses: Record<string, Clause>,
-  args: Argument[],
+function expressionBody(
+  p: CommandParser, name: string, start: Token, body: ParsedCommandBody, result: ValidationResult,
 ): void {
-  Object.assign(options, cmdParser.parseOptions());
-  const remaining = normalizePositionalArgTokens(cmdParser.getRemainingTokens());
-  let k = 0;
-  if (k < remaining.length && remaining[k]!.type === TokenType.NUMBER && !("limit" in options)) {
-    const parsed = parseInt(remaining[k]!.value, 10);
-    options["limit"] = Number.isNaN(parsed) ? remaining[k]!.value : parsed;
-    k += 1;
+  if (p.atEnd()) {
+    const what = name === "where" ? "an expression" : "an assignment";
+    problem(result, start, name, "SPL014", "command.required", name + " requires " + what);
+    return;
   }
-  const targetTokens: Token[] = [];
-  const byTokens: Token[] = [];
-  while (k < remaining.length) {
-    const tok = remaining[k]!;
-    if (tok.type === TokenType.BY) {
-      byTokens.push(...remaining.slice(k + 1));
-      break;
+  if (name === "where") {
+    const expr = p.parseExpression();
+    if (!p.atEnd() && !p.match(T.MACRO)) {
+      problem(result, p.current(), name, "SPL011", "where.trailing", "Trailing tokens after where expression");
+      return;
     }
-    targetTokens.push(tok);
-    k += 1;
-  }
-  for (const item of coalesceDottedIdentifiers(targetTokens)) {
-    if (typeof item === "string") {
-      args.push({ start: cmdStart.start, end: cmdEnd.end, value: item });
-    } else if (item.type === TokenType.IDENTIFIER) {
-      args.push({ start: item.start, end: item.end, value: item.value });
-    }
-  }
-  if (byTokens.length) {
-    const byFields: string[] = [];
-    for (const item of coalesceDottedIdentifiers(byTokens)) {
-      if (typeof item === "string") byFields.push(item);
-      else if (item.type === TokenType.IDENTIFIER) byFields.push(item.value);
-    }
-    if (byFields.length) {
-      clauses.BY = {
-        keyword: "BY",
-        fields: byFields,
-        start: byTokens[0]!.start,
-        end: byTokens[byTokens.length - 1]!.end,
-      };
-    }
-  }
-}
-
-function parseEvalBody(
-  argTokens: Token[],
-  cmdStart: Token,
-  cmdEnd: Token,
-  args: Argument[],
-  result: ValidationResult,
-): void {
-  if (!argTokens.length) {
-    addError(
-      result,
-      "SPL014",
-      "eval is missing required assignments",
-      cmdStart.start,
-      cmdEnd.end,
-      'Example: | eval status=if(code>=400,"error","ok")',
-    );
+    body.args.push(argument(expr, expr));
+    if (p.match(T.MACRO)) partialMacro(p.advance(), name, result, body);
     return;
   }
 
-  const exprParser = new ExpressionParser(argTokens);
-  while (!exprParser.atEnd()) {
-    if (exprParser.match(TokenType.MACRO)) {
-      const tok = exprParser.advance();
-      addWarning(
-        result,
-        "SPL053",
-        "Macro used inside eval; skipping further eval validation (macro expansion is not supported)",
-        tok.start,
-        tok.end,
-        "Supply macros.conf in ProjectContext to expand macros before validation.",
-      );
-      break;
+  while (!p.atEnd()) {
+    if (p.match(T.MACRO)) {
+      partialMacro(p.advance(), name, result, body);
+      if (!p.match(T.COMMA)) return;
+      p.advance();
+      continue;
     }
-    let assignment;
-    try {
-      assignment = exprParser.parseAssignment();
-    } catch (e) {
-      if (e instanceof ParseError) {
-        addError(result, "SPL011", e.message, e.position, e.position);
-        if (!exprParser.atEnd()) exprParser.advance();
+    const assignment = p.parseAssignment();
+    if (!assignment) {
+      problem(result, p.current(), name, "SPL010", "eval.assignment",
+        name + " requires assignment syntax: <field>=<expression>");
+      return;
+    }
+    body.args.push(argument(assignment, assignment));
+    if (name === "fieldformat") {
+      const v = assignment.value;
+      Object.defineProperty(body.options, assignment.field_name, {
+        value: v.kind === "Literal" ? v.value : v, enumerable: true, configurable: true,
+      });
+    }
+    if (p.atEnd()) return;
+    if (p.match(T.MACRO)) continue;
+    if (!p.match(T.COMMA)) {
+      const token = p.current();
+      if (p.peek(1).type === T.EQ) {
+        problem(result, token, name, "SPL010", "eval.separator", "Expected ',' between eval assignments",
+          token.value, "Use: | eval a=1, b=2");
         continue;
       }
-      throw e;
+      problem(result, token, name, "SPL011", "syntax.expression", "Unexpected token after assignment: " + token.type);
+      return;
     }
-    if (assignment === null) {
-      const startToken = exprParser.current();
-      try {
-        exprParser.parseExpression();
-      } catch (e) {
-        if (e instanceof ParseError) {
-          addError(result, "SPL011", e.message, e.position, e.position);
-          exprParser.advance();
-        }
-      }
-      addError(
-        result,
-        "SPL010",
-        "eval requires assignment syntax: <field>=<expression>",
-        startToken.start,
-        startToken.end,
-        'Example: | eval status=if(code>=400,"error","ok")',
-      );
-    } else {
-      args.push({ start: assignment.start, end: assignment.end, value: assignment });
-    }
-    if (exprParser.atEnd()) break;
-    if (exprParser.match(TokenType.COMMA)) {
-      exprParser.advance();
-      if (exprParser.atEnd()) {
-        addError(
-          result,
-          "SPL011",
-          "Trailing comma in eval assignment list",
-          cmdStart.start,
-          cmdEnd.end,
-          "Remove the trailing comma",
-        );
-        break;
-      }
-      continue;
-    }
-    if (exprParser.match(TokenType.MACRO)) {
-      const tok = exprParser.advance();
-      addWarning(
-        result,
-        "SPL053",
-        "Macro used inside eval; skipping further eval validation (macro expansion is not supported)",
-        tok.start,
-        tok.end,
-        "Supply macros.conf in ProjectContext to expand macros before validation.",
-      );
-      break;
-    }
-    const nextTok = exprParser.current();
-    addError(
-      result,
-      "SPL010",
-      "Expected ',' between eval assignments",
-      nextTok.start,
-      nextTok.end,
-      "Use: | eval a=1, b=2",
-    );
+    const comma = p.advance();
+    if (p.atEnd()) problem(result, comma, name, "SPL011", "eval.trailingComma", "Trailing comma in eval assignment list");
   }
 }
 
-function parseWhereBody(
-  argTokens: Token[],
-  cmdStart: Token,
-  cmdEnd: Token,
-  args: Argument[],
-  result: ValidationResult,
+function renameBody(p: CommandParser, body: ParsedCommandBody, result: ValidationResult): void {
+  const used = new Set<string>();
+  const pairs: RenamePair[] = [];
+  body.renamePairs = pairs;
+  while (!p.atEnd()) {
+    const old = p.fieldSlot();
+    if (!old) throw new ParseError("Expected a field to rename", p.current().start);
+    p.consume(T.AS, "Expected AS in rename");
+    const target = p.fieldSlot();
+    if (!target) throw new ParseError("Expected a field after AS in rename", p.current().start);
+    const pair = { start: old.start, end: target.end, old_name: old.value, new_name: target.value };
+    pairs.push(pair);
+    body.args.push(argument(old, old.value), argument(target, target.value));
+    if (old.value.split("*").length !== target.value.split("*").length) {
+      problem(result, pair, "rename", "SPL011", "rename.wildcard",
+        "rename requires the same number of wildcards in source and destination", old.value);
+    }
+    if (used.has(old.value)) {
+      problem(result, old, "rename", "SPL011", "rename.duplicate", "Cannot rename the same source twice", old.value);
+    }
+    used.add(old.value);
+    if (p.match(T.COMMA)) {
+      const comma = p.advance();
+      if (p.atEnd()) throw new ParseError("Expected another rename pair", comma.start);
+    }
+  }
+}
+
+function binBody(
+  p: CommandParser, body: ParsedCommandBody, start: Token, result: ValidationResult, registry: Registry,
 ): void {
-  if (!argTokens.length) {
-    addError(
-      result,
-      "SPL014",
-      "where is missing a required expression",
-      cmdStart.start,
-      cmdEnd.end,
-      "Example: | where status>=400",
-    );
+  while (!p.atEnd()) {
+    if (p.readOption(body.options)) continue;
+    if (!body.args.length) {
+      const field = p.fieldSlot();
+      if (field) {
+        body.args.push(argument(field, field.value));
+        continue;
+      }
+    }
+    if (p.match(T.AS) && body.args.length && !Object.hasOwn(body.options, "alias")) {
+      const as = p.advance();
+      const alias = p.fieldSlot();
+      if (!alias) {
+        problem(result, as, "bin", "SPL010", "bin.alias", "bin AS requires a field name after AS");
+        return;
+      }
+      body.options.alias = alias.value;
+      continue;
+    }
+    const extra = p.current();
+    if (extra.type === T.IDENTIFIER && registry.isKnownCommand(extra.value)) {
+      problem(result, extra, "bin", "SPL012", "command.missingPipe",
+        "Missing pipe '|' before command '" + extra.value + "'", extra.value);
+    } else {
+      problem(result, extra, "bin", "SPL008", "command.unexpected", "Unexpected token in bin command", extra.value);
+    }
     return;
   }
-  const exprParser = new ExpressionParser(argTokens);
-  try {
-    const expr = exprParser.parseExpression();
-    args.push({ start: expr.start, end: expr.end, value: expr });
-    if (!exprParser.atEnd()) {
-      const extra = exprParser.current();
-      if (extra.type === TokenType.MACRO) {
-        const tok = exprParser.advance();
-        addWarning(
-          result,
-          "SPL053",
-          "Macro used inside where; skipping further where validation (macro expansion is not supported)",
-          tok.start,
-          tok.end,
-          "Supply macros.conf in ProjectContext to expand macros before validation.",
-        );
-      } else {
-        addError(
-          result,
-          "SPL011",
-          "Trailing tokens after where expression",
-          extra.start,
-          extra.end,
-          "Remove trailing tokens or add the missing operator/parenthesis",
-        );
-      }
-    }
-  } catch (e) {
-    if (e instanceof ParseError) {
-      addError(result, "SPL011", e.message, e.position, e.position);
-    } else {
-      throw e;
-    }
-  }
+  if (!body.args.length) problem(result, start, "bin", "SPL010", "bin.target", "bin requires a target field");
 }
 
-function parseBinBody(
-  binTokens: Token[],
-  cmdStart: Token,
-  cmdEnd: Token,
-  options: Record<string, unknown>,
-  args: Argument[],
-  result: ValidationResult,
-  registry: Registry,
-): void {
-  const consumed = new Set<number>();
-  let idx = 0;
-  while (idx + 2 < binTokens.length) {
-    const t0 = binTokens[idx]!;
-    const t1 = binTokens[idx + 1]!;
-    const t2 = binTokens[idx + 2]!;
-    if (t0.type === TokenType.IDENTIFIER && t1.type === TokenType.EQ) {
-      const key = t0.value;
-      if (t2.type === TokenType.STRING) options[key] = t2.value;
-      else if (t2.type === TokenType.NUMBER) {
-        options[key] = !t2.value.includes(".") ? parseInt(t2.value, 10) : parseFloat(t2.value);
-      } else if (t2.type === TokenType.TRUE || t2.type === TokenType.FALSE) {
-        options[key] = t2.type === TokenType.TRUE;
-      } else {
-        options[key] = t2.value;
-      }
-      consumed.add(idx);
-      consumed.add(idx + 1);
-      consumed.add(idx + 2);
-      idx += 3;
+function genericBody(p: CommandParser, name: string, body: ParsedCommandBody): void {
+  const { options, clauses, args } = body;
+  const top = ["top", "rare", "sitop", "sirare"].includes(name);
+  let sign = "";
+  let by: Clause | undefined;
+  while (!p.atEnd()) {
+    if (p.match(T.COMMA)) {
+      p.advance();
       continue;
     }
-    idx += 1;
-  }
-
-  let fieldTok: Token | null = null;
-  for (let iTok = 0; iTok < binTokens.length; iTok++) {
-    if (consumed.has(iTok)) continue;
-    const tok = binTokens[iTok]!;
-    if (tok.type === TokenType.AS) continue;
-    if (tok.type === TokenType.IDENTIFIER) {
-      fieldTok = tok;
-      consumed.add(iTok);
-      break;
-    }
-  }
-  if (fieldTok === null) {
-    addError(
-      result,
-      "SPL010",
-      "bin requires a target field (e.g. _time)",
-      cmdStart.start,
-      cmdEnd.end,
-      "Example: | bin span=1d _time",
-    );
-  } else {
-    args.push({ start: fieldTok.start, end: fieldTok.end, value: fieldTok.value });
-  }
-
-  for (let iTok = 0; iTok < binTokens.length; iTok++) {
-    if (consumed.has(iTok)) continue;
-    const tok = binTokens[iTok]!;
-    if (tok.type === TokenType.AS) {
-      consumed.add(iTok);
-      let aliasTok: Token | null = null;
-      for (let j = iTok + 1; j < binTokens.length; j++) {
-        if (consumed.has(j)) continue;
-        if (binTokens[j]!.type === TokenType.IDENTIFIER) {
-          aliasTok = binTokens[j]!;
-          consumed.add(j);
-          break;
-        }
+    if ((name === "inputlookup" || name === "join") && p.match(T.WHERE) && !p.optionAhead()) {
+      const head = p.advance();
+      const remaining = p.getRemainingTokens();
+      const dataset = name === "join" ? remaining.findIndex(t => t.type === T.IDENTIFIER &&
+        /^(?:inputlookup|savedsearch|datamodel):./i.test(t.value)) : -1;
+      if (dataset >= 0) {
+        const source = new TokenCursor(remaining.splice(dataset));
+        const token = source.fieldSlot()!;
+        if (!source.atEnd()) throw new ParseError("Unexpected token after join dataset", source.current().start);
+        args.push(argument(token, token.value));
       }
-      if (aliasTok === null) {
-        addError(
-          result,
-          "SPL010",
-          "bin AS requires a field name after AS",
-          tok.start,
-          tok.end,
-          "Example: | bin span=1d _time AS day",
-        );
-      }
-      break;
+      clauses.WHERE = parseDataWhere(head, remaining, name === "join");
+      return;
     }
-  }
-
-  const leftovers = binTokens.filter((_, i) => !consumed.has(i));
-  if (leftovers.length) {
-    const first = leftovers[0]!;
-    if (first.type === TokenType.IDENTIFIER && registry.isKnownCommand(first.value)) {
-      addError(
-        result,
-        "SPL012",
-        `Missing pipe '|' before command '${first.value}'`,
-        first.start,
-        first.end,
-        `Did you forget a pipe '|' before '${first.value}'?`,
-      );
-    } else {
-      addError(
-        result,
-        "SPL008",
-        `Unexpected token '${first.value}' in bin command`,
-        first.start,
-        first.end,
-        "Check bin syntax: bin (<options>)* <field> (AS <field>)?",
-      );
+    if (name === "regex" && !args.length && !p.match(T.STRING)) {
+      const field = p.fieldSlot();
+      if (!field || !p.match(T.EQ, T.NEQ)) throw new ParseError("Expected a regex field comparison", p.current().start);
+      options.field = field.value;
+      options.operator = p.advance().value;
+      continue;
     }
-  }
-}
-
-function parseGenericBody(
-  cmdParser: CommandParser,
-  cmdStart: Token,
-  cmdEnd: Token,
-  options: Record<string, unknown>,
-  clauses: Record<string, Clause>,
-  args: Argument[],
-): void {
-  Object.assign(options, cmdParser.parseOptions());
-  const byClause = cmdParser.parseByClause();
-  if (byClause) clauses.BY = byClause;
-  const remaining = normalizePositionalArgTokens(cmdParser.getRemainingTokens());
-  for (const item of coalesceDottedIdentifiers(remaining)) {
-    if (typeof item === "string") {
-      args.push({ start: cmdStart.start, end: cmdEnd.end, value: item });
-    } else if (isPositionalArgToken(item)) {
-      args.push({ start: item.start, end: item.end, value: item.value });
+    if (p.readOption(options, name === "return")) continue;
+    if (top && p.match(T.BY) && args.length && !by) {
+      const head = p.advance();
+      by = clauses.BY = { keyword: "BY", fields: [], start: head.start, end: head.end };
+      continue;
     }
+    if (top && p.match(T.NUMBER) && !args.length && !("limit" in options)) {
+      options.limit = Number(p.advance().value);
+      continue;
+    }
+    if (p.match(T.PLUS, T.MINUS)) {
+      sign = p.advance().value;
+      continue;
+    }
+    const token = p.fieldSlot();
+    if (!token) {
+      p.advance();
+      continue;
+    }
+    if (by) {
+      by.fields.push(token.value);
+      by.end = token.end;
+      continue;
+    }
+    let value = token.value;
+    let end = token.end;
+    if ((name === "tojson" || name === "sort") && p.match(T.LPAREN)) {
+      p.advance();
+      const field = p.fieldSlot();
+      if (!field) throw new ParseError("Expected a field name", p.current().start);
+      end = p.consume(T.RPAREN, "Expected ')' after field name").end;
+      value += "(" + field.value + ")";
+    }
+    args.push({ start: token.start, end, value: sign + value, ...(token.quote ? { quote: token.quote } : {}) });
+    if (name !== "fields") sign = "";
   }
 }

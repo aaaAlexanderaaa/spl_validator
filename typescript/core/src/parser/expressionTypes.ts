@@ -1,3 +1,4 @@
+// Role: Typed expression nodes shared by validation, lineage and schema analysis.
 import type { Position } from "../tokens.js";
 
 export interface ExpressionBase {
@@ -38,6 +39,8 @@ export interface Literal extends ExpressionBase {
 export interface Assignment extends ExpressionBase {
   kind: "Assignment";
   field_name: string;
+  /** Field reads that are interpolated into a dynamic assignment target. */
+  dynamicFields?: string[];
   value: Expression;
 }
 

@@ -136,7 +136,7 @@ error [ search user=amrit | return ip]
 ```spl
 error [ search login | return 2 user, ip]
 ```
-Output: `(user=user1 ip=10.1.1.1) OR (user=user2 ip=10.1.1.2)`
+Output: `(user=user1 ip=192.0.2.1) OR (user=user2 ip=192.0.2.2)`
 
 > [!TIP]
 > `return` replaces the need for `head`, `fields`, `rename`, `format`, and `dedup` in most subsearch scenarios.

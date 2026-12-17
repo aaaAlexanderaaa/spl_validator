@@ -1,3 +1,4 @@
+// Role: Signal a recoverable grammar error at its original token position.
 import type { Position } from "../tokens.js";
 
 export class ParseError extends Error {

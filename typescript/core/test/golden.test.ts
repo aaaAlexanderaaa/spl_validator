@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validate, buildValidationJsonDict } from "../src/index.ts";
+import { validate, buildValidationJsonDict } from "../src/index.js";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const goldenDir = join(repoRoot, "tests", "golden");

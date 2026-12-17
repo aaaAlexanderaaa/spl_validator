@@ -63,13 +63,13 @@ describe("pipeline field lineage & provenance tracing", () => {
 });
 
 describe("deterministic AutoFix rewriter", () => {
-  it("merges consecutive evals (BEST008) and uppercases base search booleans cleanly", () => {
+  it("merges consecutive evals (BEST008) without changing lowercase search terms", () => {
     const spl = "index=web status=500 or status=502 | eval a=1 | eval b=a+2";
     const res = validate(spl);
     assert.ok(res.fixes && res.fixes.length >= 2);
 
     const outcome = applyFixes(spl, res.fixes, { onlySafe: true });
-    assert.equal(outcome.fixedSpl, "index=web status=500 OR status=502 | eval a=1, b=a+2");
+    assert.equal(outcome.fixedSpl, "index=web status=500 or status=502 | eval a=1, b=a+2");
     assert.ok(outcome.diff.some((d) => d.kind === "remove"));
     assert.ok(outcome.diff.some((d) => d.kind === "add"));
 
@@ -79,11 +79,13 @@ describe("deterministic AutoFix rewriter", () => {
     assert.equal(rechecked.warnings.filter((w) => w.code === "BEST008").length, 0);
   });
 
-  it("fixes missing pipe (SPL012), unclosed quote (SPL004), and markdown fences (SPL052)", () => {
+  it("does not guess missing pipes or quotes; strips an explicit SPL editor wrapper", () => {
     const missingPipe = "index=test\neval x=1";
     const r1 = validate(missingPipe);
     const o1 = applyFixes(missingPipe, r1.fixes ?? [], { onlySafe: true });
-    assert.equal(o1.fixedSpl, "index=test\n| eval x=1");
+    assert.equal(o1.fixedSpl, missingPipe);
+    const broken = 'index=test | eval z="';
+    assert.equal(applyFixes(broken, validate(broken).fixes ?? [], { onlySafe: true }).fixedSpl, broken);
     assert.equal(validate(o1.fixedSpl).errors.length, 0);
 
     const fenced = "```spl\nindex=web | stats count BY host\n```";

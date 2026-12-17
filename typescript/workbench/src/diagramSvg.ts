@@ -1,4 +1,5 @@
 // Role: Deterministic, zero-DOM SVG generator for SPL pipelines with smart stage folding, diagnostic badges, and filter markers.
+import { stageAdvice } from "./stageEvidence.js";
 import { validate } from "@spl-validator/core";
 import type {
   FieldLineageGraph,
@@ -101,6 +102,7 @@ function collectFilterPreviewChips(info: FilterStageSummary, locale: Locale): Fi
   const rootTag =
     info.root.kind === "and"
       ? "AND"
+      : info.root.kind === "xor" ? "XOR"
       : info.root.kind === "or"
         ? "OR"
         : info.root.kind === "not"
@@ -121,7 +123,7 @@ function collectFilterPreviewChips(info: FilterStageSummary, locale: Locale): Fi
       });
       return;
     }
-    const nextTag = node.kind === "and" ? "AND" : node.kind === "or" ? "OR" : node.kind === "not" ? "NOT" : parentTag;
+    const nextTag = node.kind === "and" ? "AND" : node.kind === "or" ? "OR" : node.kind === "xor" ? "XOR" : node.kind === "not" ? "NOT" : parentTag;
     for (const ch of node.children) visit(ch, nextTag);
   };
 
@@ -138,21 +140,8 @@ function collectFilterPreviewChips(info: FilterStageSummary, locale: Locale): Fi
 
 export function buildStageDiagnosticMap(result: ValidationResult): Map<number, StageDiagnosticCount> {
   const map = new Map<number, StageDiagnosticCount>();
-  const cmds = result.ast?.commands;
-  if (!cmds?.length) return map;
-
-  for (const iss of result.issues) {
-    const off = iss.expandedStart?.offset ?? iss.start.offset;
-    let idx = cmds.findIndex((c) => off >= c.start.offset && off <= Math.max(c.end.offset, c.start.offset + 1));
-    if (idx === -1) {
-      const line = iss.expandedStart?.line ?? iss.start.line;
-      idx = cmds.findIndex((c) => line >= c.start.line && line <= c.end.line);
-    }
-    if (idx < 0) continue;
-    const cur = map.get(idx) ?? { errors: 0, warnings: 0 };
-    if (iss.severity === "error") cur.errors += 1;
-    else cur.warnings += 1;
-    map.set(idx, cur);
+  for (const [stage, counts] of stageAdvice(result)) {
+    map.set(stage, { errors: counts.err, warnings: counts.warn + counts.opt });
   }
   return map;
 }

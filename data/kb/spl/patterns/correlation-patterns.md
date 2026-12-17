@@ -110,8 +110,8 @@ index=web
 
 | Syntax | Result |
 |--------|--------|
-| `return src_ip` | `src_ip="10.0.0.1" OR src_ip="10.0.0.2"` |
-| `return $src_ip` | `10.0.0.1 10.0.0.2` (raw values) |
+| `return src_ip` | `src_ip="192.0.2.1" OR src_ip="192.0.2.2"` |
+| `return $src_ip` | `192.0.2.1 192.0.2.2` (raw values) |
 
 ---
 
